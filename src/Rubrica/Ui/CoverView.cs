@@ -51,7 +51,7 @@ namespace Rubrica.Ui
             var radius = new CornerRadius(8, 24, 24, 8);
 
             var cover = Css.Box(w, h, radius, new[] { Css.Fill(coverColor), BinderView.Sheen(w, h) }, BinderView.CoverShadows());
-            cover.Children.Add(BinderView.Texture(Textures.Leather((int)w, (int)h), w, h, radius));
+            cover.Children.Add(BinderView.Texture(Textures.Cover(Skin.Current.Grain, (int)w, (int)h), w, h, radius));
 
             // The rounded spine: shading only, 54 px along the left edge.
             cover.Children.Add(new Border
@@ -65,8 +65,8 @@ namespace Rubrica.Ui
                     Css.At(Css.Rgba(255, 255, 255, 0.1), 88), Css.At(Css.Rgba(0, 0, 0, 0.35), 100)),
             });
 
-            Css.Place(cover, BinderView.Stitching(w - 74, h - 20, new CornerRadius(4, 15, 15, 4)), 64, 10);
-            Css.Place(cover, NamePlate(bookName), 141, 168);
+            if (Skin.Current.Stitched) Css.Place(cover, BinderView.Stitching(w - 74, h - 20, new CornerRadius(4, 15, 15, 4)), 64, 10);
+            Css.Place(cover, NamePlate(bookName, cover), 141, 168);
             Css.Place(cover, OpenTag(), 380, 330);
 
             // The elastic band, a little longer than the book.
@@ -80,11 +80,11 @@ namespace Rubrica.Ui
 
         /// 260 x 104 paper label in a 7 px brass frame. CSS paints a border whose sides have
         /// different colours as four pieces mitred at 45 degrees, which is what makes it look bevelled.
-        static Canvas NamePlate(string bookName)
+        static Canvas NamePlate(string bookName, FrameworkElement cover)
         {
             const double w = 260, h = 104, b = 7;
             var plate = Css.Box(w, h, new CornerRadius(4),
-                Css.Linear(180, w, h, Css.At("#f3ecd9", 0), Css.At("#e6dcc1", 100)),
+                Css.Linear(180, w, h, Css.At(Skin.Current.Paper("#f3ecd9"), 0), Css.At(Skin.Current.Paper("#e6dcc1"), 100)),
                 Shadow.Outer(0, 3, 6, Css.Rgba(0, 0, 0, 0.55)));
             plate.IsHitTestVisible = false;
 
@@ -99,11 +99,11 @@ namespace Rubrica.Ui
             Css.Place(plate, new Rectangle { Width = w - 2 * b, Height = h - 2 * b, Stroke = Css.Fill(Css.Hex("#5a4310")), StrokeThickness = 1 }, b, b);
 
             // Two centred lines, 6 px apart: 24 + 6 + 12 = 42 px of text in the 90 px opening.
-            var title = new GlyphText(T("CONTACTS"), AppFonts.Type, 24, Css.Hex("#1b2233"), 6);
-            // The program's own name, unless book.xml gives the book one of its own (nothing in
-            // the program edits it).
-            var name = new GlyphText(bookName.Length > 0 ? bookName.ToUpperInvariant() : "RUBRICA", AppFonts.Type, 12, Css.Hex("#6b6252"), 3,
+            var title = new GlyphText(T("CONTACTS"), AppFonts.Type, 24, Controls.Ink, 6);
+            // The program's own name, unless the book was given one of its own.
+            var name = new GlyphText(bookName.Length > 0 ? bookName.ToUpperInvariant() : "RUBRICA", AppFonts.Type, 12, Controls.Pencil, 3,
                                      double.NaN, w - 2 * b - 16);
+            name.ScrollsWith(cover);
             Css.Place(plate, BinderView.CenteredText(title, w, 24), 0, b + 24);
             Css.Place(plate, BinderView.CenteredText(name, w, 12), 0, b + 24 + 24 + 6);
             return plate;
@@ -118,10 +118,10 @@ namespace Rubrica.Ui
         static Canvas OpenTag()
         {
             var tag = Css.Box(70, 36, new CornerRadius(0),
-                Css.Linear(180, 70, 36, Css.At("#f3ecd9", 0), Css.At("#e6dcc1", 100)),
+                Css.Linear(180, 70, 36, Css.At(Skin.Current.Paper("#f3ecd9"), 0), Css.At(Skin.Current.Paper("#e6dcc1"), 100)),
                 Shadow.Outer(0, 2, 4, Css.Rgba(0, 0, 0, 0.5)));
             tag.IsHitTestVisible = false;
-            tag.Children.Add(BinderView.CenteredText(new GlyphText(T("OPEN"), AppFonts.Type, 12, Css.Hex("#b3261e"), 3), 70, 36));
+            tag.Children.Add(BinderView.CenteredText(new GlyphText(T("OPEN"), AppFonts.Type, 12, Controls.Red, 3), 70, 36));
             tag.RenderTransformOrigin = new Point(0.5, 0.5);
             tag.RenderTransform = new RotateTransform(-5);
             return tag;

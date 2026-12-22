@@ -32,6 +32,8 @@ an older one replaces the program and leaves the book alone.
 Click the cover, or any tab, and the book opens. Each tab on the right is a category;
 the gold one on top collects the favorites of every category. The folded corners at the
 bottom turn the pages, and a red letter in the margin marks where each initial begins.
+A name or an address too long for its place ends in "..."; rest the mouse on it and it
+runs to its end.
 
 ![A category](assets/contacts.png)
 
@@ -101,9 +103,11 @@ contacts, how many are already in the book (same name and same first number: tho
 left alone), which new tabs. Nothing is ever replaced. After the import the book opens
 where the new contacts went, and **UNDO** is offered for ten seconds.
 
-**EXPORT CSV** writes the whole book in that same format, so it can be read back
-without losing anything. If you edit the file in Excel, format the phone columns as
-text first, or Excel will turn `+39 06...` into a number.
+**EXPORT CSV** writes every contact, with all its fields, in that same format, so it
+can be read back. It does not carry the colours of the tabs, nor empty ones, and two
+people with the same name and the same first number (or none) come back as one: to
+move or keep the whole book, use BACKUP NOW. If you edit the file in Excel, format the
+phone columns as text first, or Excel will turn `+39 06...` into a number.
 
 **BACKUP NOW** saves a copy of the book wherever you say, under a dated name, and
 remembers the folder for next time. Keep one off the PC. To restore a backup, close
@@ -116,6 +120,18 @@ does, English otherwise; the installer follows the same choice.
 EXPORT writes the column names in English. IMPORT reads them in English or in Italian
 (`Nome; Cognome; Ruolo; Categoria; Telefono1; Etichetta1; ...; Email; Teams; Preferito;
 Note`).
+
+## Making it yours
+
+**CHANGE THE LOOK**, on the SETUP page, opens the page where the binder is chosen: blue
+leather, green linen, cardboard, or black leather with dark paper for a dim room. Each
+comes in a colour of its own and can be given another.
+
+![The look](assets/look.png)
+
+The same page takes a name for the plate on the cover, one of four inks, and the size of
+names and numbers: small, to have more people on a page; large, to read them from further
+away. It is all kept in the book, so a backup carries it along.
 
 ## Where the book lives
 

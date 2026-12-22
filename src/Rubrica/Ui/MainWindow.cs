@@ -17,7 +17,7 @@ namespace Rubrica.Ui
     /// Every change to the book goes through here, and is saved at once.
     sealed class MainWindow : Window
     {
-        enum Place { Cover, List, Search, Edit, Tabs, Setup }
+        enum Place { Cover, List, Search, Edit, Tabs, Setup, Look }
 
         /// The "tab" of the Recent page, which has none on the right: it is the RECENT tab on the left.
         const int RecentTab = -1;
@@ -35,6 +35,11 @@ namespace Rubrica.Ui
         /// the tests, which cannot press the buttons of a Windows dialog.
         public static Func<string, string, string> PickFileToOpen = AskFileToOpen;
         public static Func<string, string, string, string, string> PickFileToSave = AskFileToSave;
+
+        /// Tells the operator something that cannot wait for a slip - the book was not saved - or asks
+        /// them a yes or no about it (question). Replaced by the tests, like the dialogs above.
+        public static Func<Window, string, bool, bool> Warn = (owner, text, question) =>
+            MessageBox.Show(owner, text, "Rubrica", question ? MessageBoxButton.YesNo : MessageBoxButton.OK, MessageBoxImage.Warning) == MessageBoxResult.Yes;
 
         // WPF: a Viewbox scales its one child uniformly to the room it gets - the whole scene
         // grows and shrinks as one piece, and stays vector-sharp.
@@ -58,6 +63,7 @@ namespace Rubrica.Ui
         int searchCameFrom;             // the tab to go back to when the search is left
         Contact lastDeleted;            // what UNDO would put back
         SetupSpread setup;
+        LookSpread look;
         ImportResult lastImport;        // what UNDO would take out again
         Place editCameFrom;             // where CANCEL goes back to
         DispatcherTimer stateDue;       // a look-up is waiting to be written to state.xml (see Touch)
@@ -77,6 +83,7 @@ namespace Rubrica.Ui
             this.saves = saves;
 
             Title = WindowTitle();
+            Skin.Use(book);
             Background = BinderView.Desk();
             stage.Children.Add(new Grid());     // slot 0: the view on show
             stage.Children.Add(overlay);        // slot 1: slips, strips and menus, above everything
@@ -131,7 +138,7 @@ namespace Rubrica.Ui
         }
 
         /// Every way out of a place that is not the form's own SAVE or CANCEL comes through
-        /// here: a form with something typed in it is not left without asking (section 4.4).
+        /// here: a form with something typed in it is not left without asking.
         void Leaving(Action go)
         {
             Overlay.CloseMenu();
@@ -167,11 +174,11 @@ namespace Rubrica.Ui
                     });
                 return;
             }
+            CommitNames();
             if (unsaved)
             {
                 Changed();
-                if (unsaved && MessageBox.Show(this, T("The book still cannot be saved. Close anyway, and lose what was changed since the last good save?"),
-                                               "Rubrica", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                if (unsaved && !Warn(this, T("The book still cannot be saved. Close anyway, and lose what was changed since the last good save?"), true))
                 {
                     e.Cancel = true;
                     return;
@@ -183,15 +190,24 @@ namespace Rubrica.Ui
 
         /// Changes place, and lets go of what the place being left built: the PC stays up for
         /// months, and a form, the Tabs page or Setup's two leather textures have no business
-        /// staying in memory. A tab name still being typed on the Tabs page is taken first.
+        /// staying in memory. A name still being typed on the
+        /// Tabs page, or for the cover, is taken first.
         void Enter(Place next)
         {
-            if (place == Place.Tabs && next != Place.Tabs && tabs != null) tabs.CommitRenames();
+            if (next != place) CommitNames();
             place = next;
             if (next != Place.Edit) edit = null;
             if (next != Place.Tabs) tabs = null;
             if (next != Place.Setup) setup = null;
+            if (next != Place.Look) look = null;
             if (next != Place.Search && next != Place.Edit) search = null;   // the form goes back to the search
+        }
+
+        /// A name written in place - a tab's, the one on the cover - goes into the book as it stands.
+        void CommitNames()
+        {
+            if (place == Place.Tabs && tabs != null) tabs.CommitRenames();
+            if (place == Place.Look && look != null) look.CommitName();
         }
 
         /// A star was clicked in a list: saved, and the open card shows it too.
@@ -451,7 +467,7 @@ namespace Rubrica.Ui
             if (place == Place.Search) BackToSearch();
             else OpenAt(currentTab, spread);
 
-            Overlay.ShowStrip(PaperSlip.Strip(T("{0} REMOVED FROM THE BOOK", book.DisplayName(contact).ToUpperInvariant()), T("UNDO"), Undo), 300, 646, Constants.UndoSeconds);
+            Overlay.ShowStrip(PaperSlip.Strip(T("{0} REMOVED FROM THE BOOK", book.DisplayName(contact).ToUpperInvariant()), T("UNDO"), Undo), 300, 646, Constants.UndoSeconds, true);
         }
 
         void Undo()
@@ -463,6 +479,7 @@ namespace Rubrica.Ui
             Changed();
             if (place == Place.List) OpenAt(currentTab, spread);
             else if (place == Place.Search) BackToSearch();
+            else if (place == Place.Tabs) ShowTabs();   // it says how many contacts each tab holds
         }
 
         // ---- the form --------------------------------------------------------------------
@@ -549,6 +566,7 @@ namespace Rubrica.Ui
                 cover = null;
                 ShowTabs();
             };
+            tabs.Redraw += ShowTabs;
             ShowTabs();
             Show(binder);
         }
@@ -578,8 +596,51 @@ namespace Rubrica.Ui
                 ShowSetup();
             };
             setup.LanguageChanged += SwitchLanguage;
+            setup.LookRequested += OpenLook;
             ShowSetup();
             Show(binder);
+        }
+
+        // ---- the look ------------------------------------------------------------------------
+
+        void OpenLook()
+        {
+            EnsureBinder();
+            Enter(Place.Look);
+            open = null;
+            look = new LookSpread(book);
+            look.Named += delegate
+            {
+                Changed();
+                cover = null;
+            };
+            look.Changed += delegate
+            {
+                Changed();
+                TakeLook();
+                ShowLook();
+            };
+            ShowLook();
+        }
+
+        void ShowLook()
+        {
+            binder.SetTabs(book.Categories, -1);
+            binder.SetTopTab(null);
+            binder.SetLeftTab("setup");
+            binder.SetPages(look.Left(), look.Right(), 1, false, false);
+            Show(binder);
+        }
+
+        /// The binder and the closed book are built once, in the look of the moment: another look
+        /// is another binder. The old one goes, with all it was drawn with.
+        void TakeLook()
+        {
+            Skin.Use(book);
+            Background = BinderView.Desk();
+            cover = null;
+            binder = null;
+            EnsureBinder();
         }
 
         /// Everything is drawn again in the other language; state.xml remembers it for next time.
@@ -663,7 +724,7 @@ namespace Rubrica.Ui
                     lastImport = result;
                     cover = null;   // an import may have made tabs: the cover is rebuilt when next shown
                     OpenAt(result.Added[0].CategoryId);   // the book opens where they went, to be seen
-                    Overlay.ShowStrip(PaperSlip.Strip(N(result.Added.Count, "{0} CONTACT ADDED", "{0} CONTACTS ADDED"), T("UNDO"), UndoImport), 300, 646, Constants.UndoSeconds);
+                    Overlay.ShowStrip(PaperSlip.Strip(N(result.Added.Count, "{0} CONTACT ADDED", "{0} CONTACTS ADDED"), T("UNDO"), UndoImport), 300, 646, Constants.UndoSeconds, true);
                 });
             Overlay.ShowSlip(slip, Math.Floor((Constants.DesignWidth - slip.Width) / 2), Math.Floor((Constants.DesignHeight - slip.Height) / 2));
         }
@@ -804,7 +865,10 @@ namespace Rubrica.Ui
             });
             binder.LeftTabClicked += key => Leaving(delegate
             {
-                if (key == "tabs") OpenTabs();
+                if (key == "tabs")
+                {
+                    if (place != Place.Tabs) OpenTabs();   // already there: a name being typed stays as it is
+                }
                 else if (key == "recent") OpenAt(RecentTab);
                 else if (key == "setup") OpenSetup();
             });
@@ -835,7 +899,7 @@ namespace Rubrica.Ui
             {
                 // Remembered: the next change saves everything anyway, and closing tries once more.
                 unsaved = true;
-                MessageBox.Show(this, T("The book could not be saved.\n\n{0}", Reason(error)), "Rubrica", MessageBoxButton.OK, MessageBoxImage.Warning);
+                Warn(this, T("The book could not be saved.\n\n{0}", Reason(error)), false);
             }
         }
 
@@ -847,6 +911,7 @@ namespace Rubrica.Ui
                 if (Overlay.MenuIsOpen) Overlay.CloseMenu();
                 else if (Overlay.SlipIsOpen) Overlay.CloseSlip();
                 else if (place == Place.Edit) edit.RequestCancel();
+                else if (place == Place.Look) OpenSetup();
                 else if (place == Place.Tabs || place == Place.Setup) OpenAt(currentTab, spread);
                 else if ((place == Place.List || place == Place.Search) && open != null) CloseCard();
                 else if (place == Place.Search) LeaveSearch();
@@ -962,7 +1027,8 @@ namespace Rubrica.Ui
         //   edit:new | edit:as-drawn | edit:n:i        as-drawn = without SURNAME, as first drawn
         //   tabs | tabs:delete:n
         //   search[:text] | recent | recent:demo    demo = the six look-ups the Recent page was drawn with
-        //   language:en | language:it               as the radios in Setup do (the soak test walks through it)
+        //   language:en | language:it               as the radios in Setup do
+        //   look | look:SKIN[:SIZE]                 the page, or the book in that look (leather, cloth...; small, large)
         //   setup | setup:import:FILE               FILE = the slip that importing it shows, without the dialog
         public void GoTo(string where)
         {
@@ -1029,6 +1095,18 @@ namespace Rubrica.Ui
                     Import();
                     PickFileToOpen = ask;
                 }
+            }
+            else if (what == "look")
+            {
+                if (parts.Length > 1)
+                {
+                    Skin skin = Array.Find(Skin.All, s => s.Id == parts[1]) ?? Skin.All[0];
+                    book.Skin = skin.Id;
+                    book.Cover = skin.Cover;
+                    book.TextSize = parts.Length > 2 && parts[2] == "small" ? TextSize.Small : parts.Length > 2 && parts[2] == "large" ? TextSize.Large : TextSize.Normal;
+                    TakeLook();
+                }
+                OpenLook();
             }
             else if (what == "tabs")
             {

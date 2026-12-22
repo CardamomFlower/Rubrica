@@ -19,10 +19,11 @@ namespace Rubrica.Ui
     /// The small interactive pieces the pages are written with.
     static class Controls
     {
-        public static readonly Color Ink = Css.Hex("#1b2233");
-        public static readonly Color Pencil = Css.Hex("#6b6252");
-        public static readonly Color Red = Css.Hex("#b3261e");
-        public static readonly Color Rule = Css.Hex("#8a7f6a");    // the line under a field
+        // The colours of the look in use.
+        public static Color Ink { get { return Skin.Ink; } }
+        public static Color Pencil { get { return Skin.Current.Pencil; } }
+        public static Color Red { get { return Skin.Current.Red; } }
+        public static Color Rule { get { return Skin.Current.Rule; } }    // the line under a field
 
         /// Gives an element a stable id ("star-17", "tab-3", "page-forward"). It is WPF's standard
         /// accessibility id; the tests find the things they click by it.
@@ -36,9 +37,9 @@ namespace Rubrica.Ui
         public static Canvas Stamp(string label, StampStyle style, double tiltDegrees, Action onClick,
                                    double sidePadding = 14, double contentHeight = 44)
         {
-            // The canvas asks for a 1.5 px border; a browser rounds border widths down to whole pixels.
+            // The design asks for a 1.5 px border; a browser rounds border widths down to whole pixels.
             const double border = 1;
-            Color line = style == StampStyle.DarkOutline ? Ink : Red;
+            Color line = style == StampStyle.DarkOutline ? Ink : style == StampStyle.RedSolid ? Skin.SolidRed : Red;
             Color letters = style == StampStyle.RedSolid ? Colors.White : line;
 
             var text = new GlyphText(label, AppFonts.Type, 11, letters, 2);
@@ -50,7 +51,7 @@ namespace Rubrica.Ui
             if (style == StampStyle.RedSolid)
                 Css.Place(stamp, Css.SoftRect(w, h, new CornerRadius(4), 4, Css.Rgba(0, 0, 0, 0.3)), 0, 2);   // box-shadow: 0 2px 4px
 
-            Brush fill = style == StampStyle.RedSolid ? Css.Fill(Red)
+            Brush fill = style == StampStyle.RedSolid ? Css.Fill(Skin.SolidRed)
                        : style == StampStyle.RedOutline ? Css.Fill(Color.FromArgb(15, Red.R, Red.G, Red.B))   // rgba(.., 0.06)
                        : Brushes.Transparent;   // transparent still catches the mouse; no fill at all would not
             stamp.Children.Add(new Rectangle
@@ -95,7 +96,7 @@ namespace Rubrica.Ui
         public static void PaintStar(Path star, bool favorite)
         {
             star.Fill = favorite ? Css.Fill(Css.Hex("#d9a520")) : null;
-            star.Stroke = Css.Fill(Css.Hex(favorite ? "#8a6a12" : "#8a7f6a"));
+            star.Stroke = Css.Fill(favorite ? Css.Hex("#8a6a12") : Rule);
         }
 
         /// A square of tab colour with the sheen the design gives it.
@@ -104,6 +105,26 @@ namespace Rubrica.Ui
             var sheen = Css.Linear(90, size, size, Css.At(Css.Rgba(255, 255, 255, 0.25), 0), Css.At(Css.Rgba(0, 0, 0, 0.15), 100));
             return Css.Box(size, size, new CornerRadius(radius), new[] { Css.Fill(color), sheen },
                            Shadow.Outer(0, 1, 2, Css.Rgba(0, 0, 0, 0.4)));
+        }
+
+        /// A colour to choose: a swatch framed in ink when it is the chosen one, and when it is not
+        /// in the translucent colour of an empty field - white, or dark where the inks are pale.
+        public static Canvas ColourChoice(Color color, bool chosen, string id)
+        {
+            Color empty = Skin.Current.Field;
+            Canvas swatch = Id(Swatch(color, 26, 4), id);
+            swatch.Children.Add(new Rectangle
+            {
+                Width = 26,
+                Height = 26,
+                RadiusX = 3,
+                RadiusY = 3,
+                StrokeThickness = 2,
+                Stroke = Css.Fill(chosen ? Ink : Css.Rgba(empty.R, empty.G, empty.B, 0.6)),
+                IsHitTestVisible = false,
+            });
+            swatch.Cursor = Cursors.Hand;
+            return swatch;
         }
 
         /// The head of a page: handwritten title, a typed label on its baseline at the right,
@@ -127,8 +148,8 @@ namespace Rubrica.Ui
         public static Canvas Radio(bool chosen)
         {
             var radio = new Canvas { Width = 20, Height = 20, UseLayoutRounding = false, IsHitTestVisible = false };
-            Color ring = chosen ? Red : Css.Hex("#767676");
-            radio.Children.Add(new Ellipse { Width = 20, Height = 20, Fill = Brushes.White, Stroke = Css.Fill(ring), StrokeThickness = 1.15 });
+            Color ring = chosen ? Red : Skin.Current.FieldEdge;
+            radio.Children.Add(new Ellipse { Width = 20, Height = 20, Fill = Css.Fill(Skin.Current.Field), Stroke = Css.Fill(ring), StrokeThickness = 1.15 });
             if (chosen) Css.Place(radio, new Ellipse { Width = 11.6, Height = 11.6, Fill = Css.Fill(Red) }, 4.2, 4.2);
             return radio;
         }
@@ -179,14 +200,27 @@ namespace Rubrica.Ui
     sealed class PaperLine : Grid
     {
         public readonly TextBox Box;
+        public readonly string Id;
         readonly Rectangle rule;
         bool missing;
+
+        /// True when what is typed goes here (or will, when the window is in front again).
+        public bool HasCaret { get { return Box.IsFocused; } }
+
+        /// For a page drawn again while a name was being typed: the field that had the caret is gone,
+        /// and without this the rest of the name would go to the window, where "n" and "/" are
+        /// shortcuts. It waits for the new page to be on screen.
+        public void TakeCaret()
+        {
+            Box.Dispatcher.BeginInvoke(new Action(delegate { Box.Focus(); Box.CaretIndex = Box.Text.Length; }), System.Windows.Threading.DispatcherPriority.Input);
+        }
 
         /// fontSize: 21 on the forms, 20 on the Tabs page. underlined: false for the in-place tab names.
         public PaperLine(double width, string id, double fontSize = 21, bool underlined = true)
         {
             Width = width;
             Height = 44;
+            Id = id;
 
             Box = Controls.Id(new TextBox
             {
@@ -343,8 +377,8 @@ namespace Rubrica.Ui
 
         void Paint()
         {
-            box.Fill = isChecked ? Css.Fill(Controls.Red) : Brushes.White;
-            box.Stroke = Css.Fill(isChecked ? Controls.Red : Css.Hex("#767676"));
+            box.Fill = Css.Fill(isChecked ? Skin.SolidRed : Skin.Current.Field);
+            box.Stroke = Css.Fill(isChecked ? Skin.SolidRed : Skin.Current.FieldEdge);
             tick.Visibility = isChecked ? Visibility.Visible : Visibility.Hidden;
         }
     }
@@ -422,9 +456,9 @@ namespace Rubrica.Ui
             }
 
             var paper = Css.Box(Width, 36 * options.Count, new CornerRadius(2),
-                Css.Linear(180, Width, 36 * options.Count, Css.At("#fdfaf1", 0), Css.At("#f1e8d3", 100)),
+                Css.Linear(180, Width, 36 * options.Count, Css.At(Skin.Current.Paper("#fdfaf1"), 0), Css.At(Skin.Current.Paper("#f1e8d3"), 100)),
                 Shadow.Outer(0, 8, 18, Css.Rgba(0, 0, 0, 0.35)));
-            paper.Children.Add(new Rectangle { Width = Width, Height = 36 * options.Count, Stroke = Css.Fill(Css.Hex("#d6cbae")), StrokeThickness = 1, IsHitTestVisible = false });
+            paper.Children.Add(new Rectangle { Width = Width, Height = 36 * options.Count, Stroke = Css.Fill(Skin.Current.Paper("#d6cbae")), StrokeThickness = 1, IsHitTestVisible = false });
             paper.Children.Add(list);
             Overlay.OpenMenu(paper, this, new Point(0, Height));
         }
@@ -465,12 +499,14 @@ namespace Rubrica.Ui
         {
             var element = new GlyphText(text, font, size, ink, letterSpacing, lineHeight, maxWidth);
             texts.Add(element);
+            element.ScrollsWith(this);
             Add(element, element.LineHeight);
         }
 
         /// A label that keeps its own colour on hover.
         public void AddFixed(GlyphText label)
         {
+            label.ScrollsWith(this);
             Add(label, label.LineHeight);
         }
 

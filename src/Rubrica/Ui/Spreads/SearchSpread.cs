@@ -41,8 +41,8 @@ namespace Rubrica.Ui
             this.book = book;
 
             // The row: magnifier, SEARCH, the line to write on; a 2 px rule under all three. The
-            // canvas draws the magnifier 20 px wide, but its flex row is too full and the browser
-            // squeezes the icon to 16: the reference render is what is followed here.
+            // design gives the magnifier 20 px, but its row is too full and a browser squeezes the
+            // icon to 16: so 16 is what is drawn.
             Path glass = Icons.Make("M11 3a8 8 0 1 1 0 16 8 8 0 0 1 0-16z M21 21l-4.35-4.35", 16, Css.Fill(Controls.Ink), 2.2);
             Css.Place(top, glass, 0, 14);
             var caption = new GlyphText(T("SEARCH"), AppFonts.Type, 11, Controls.Pencil, 2);

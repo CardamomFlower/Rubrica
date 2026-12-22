@@ -11,7 +11,8 @@ namespace Rubrica.Setup
     // "Uninstall Rubrica.exe" --uninstall       removes: what Settings > Apps runs
     //
     //   --unattended      no window: do it (both shortcuts; the book is kept) and exit with 0,
-    //                     or with 1 and the reason in %TEMP%\RubricaSetup-log.txt
+    //                     or with 1. What went wrong, or could not be done, is in
+    //                     %TEMP%\RubricaSetup-log.txt
     //
     // Development:
     //   --language en|it  speak this language (else: the one picked in Rubrica, else Windows' own)
@@ -60,7 +61,8 @@ namespace Rubrica.Setup
             }
             catch (InvalidOperationException error)
             {
-                if (!Has(args, "--unattended")) MessageBox.Show(T(error.Message), T("Rubrica Setup"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                if (Has(args, "--unattended")) Log(T(error.Message));
+                else MessageBox.Show(T(error.Message), T("Rubrica Setup"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return 1;
             }
             // The language the operator picked in Rubrica, if they did.
@@ -70,8 +72,7 @@ namespace Rubrica.Setup
             {
                 Outcome outcome = removing ? UninstallTask.Run(places, false) : InstallTask.Run(places, true, true);
                 UninstallTask.LeaveJanitor(outcome.AsideImage);
-                if (!outcome.Ok)
-                    File.WriteAllText(Path.Combine(Path.GetTempPath(), "RubricaSetup-log.txt"), DateTime.Now + " " + outcome.Message);
+                if (outcome.Message.Length > 0) Log(outcome.Message);
                 return outcome.Ok ? 0 : 1;
             }
 
@@ -88,6 +89,19 @@ namespace Rubrica.Setup
                 return 0;
             }
             return app.Run(window);
+        }
+
+        /// Nobody is at the screen: what there is to say goes in a file. Not being able to write it
+        /// does not turn an install that worked into one that failed.
+        static void Log(string message)
+        {
+            try
+            {
+                File.WriteAllText(Path.Combine(Path.GetTempPath(), "RubricaSetup-log.txt"), DateTime.Now + " " + message);
+            }
+            catch (Exception)
+            {
+            }
         }
 
         static bool Has(string[] args, string name)

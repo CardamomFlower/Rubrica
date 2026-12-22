@@ -28,9 +28,11 @@ namespace Rubrica.Ui
         /// OPEN CHAT was pressed: the Teams account.
         public event Action<string> ChatRequested;
 
-        const double CardWidth = 322, Edge = 1, PadX = 24, PadTop = 26, PadBottom = 20, Gap = 12;
+        const double CardWidth = 322, Edge = 1, PadX = 24, PadTop = 26, PadBottom = 20;
         const double Inner = CardWidth - 2 * (Edge + PadX);   // 272 px to write on
-        const double StampHeight = 46, NoteLine = 24;
+        const double StampHeight = 46;
+        static double NoteLine { get { return Skin.Scaled(24); } }
+        static double Gap { get { return Skin.Scale > 1 ? 8 : 12; } }   // large writing takes from here what it needs
 
         public ContactCard(Book book, Contact contact)
         {
@@ -62,7 +64,7 @@ namespace Rubrica.Ui
 
             // The card is 500 tall as drawn; a contact with every channel filled in needs a
             // little more, and there is room for 24 px before the page number.
-            const double notesCaption = 12;   // 10 px caption + 2
+            double notesCaption = Skin.Scaled(10) + 2;
             double bottomBlock = Gap + StampHeight + PadBottom + Edge;
             double height = 500;
             double room = height - bottomBlock - y - notesCaption;
@@ -73,9 +75,9 @@ namespace Rubrica.Ui
             Width = CardWidth;
             Height = height;
             Children.Add(Css.Box(CardWidth, height, new CornerRadius(0),
-                Css.Linear(180, CardWidth, height, Css.At("#fdfaf1", 0), Css.At("#f6f0df", 100)),
+                Css.Linear(180, CardWidth, height, Css.At(Skin.Current.Paper("#fdfaf1"), 0), Css.At(Skin.Current.Paper("#f6f0df"), 100)),
                 Shadow.OuterWhole(0, 8, 18, Css.Rgba(0, 0, 0, 0.28)), Shadow.OuterWhole(0, 1, 2, Css.Rgba(0, 0, 0, 0.2))));   // whole: the card is turned
-            Children.Add(new Rectangle { Width = CardWidth, Height = height, Stroke = Css.Fill(Css.Hex("#d6cbae")), StrokeThickness = 1, IsHitTestVisible = false });
+            Children.Add(new Rectangle { Width = CardWidth, Height = height, Stroke = Css.Fill(Skin.Current.Paper("#d6cbae")), StrokeThickness = 1, IsHitTestVisible = false });
 
             foreach (KeyValuePair<FrameworkElement, double> row in placed)
                 Css.Place(this, row.Key, Edge + PadX, row.Value);
@@ -113,7 +115,7 @@ namespace Rubrica.Ui
         {
             const double indent = 30;
             var header = new Canvas { Width = Inner };
-            Css.Place(header, new GlyphText(book.DisplayName(contact), AppFonts.Hand, 30, Controls.Ink, 1, 34, Inner - indent - 44 - 8), indent, 0);
+            Css.Place(header, new GlyphText(book.DisplayName(contact), AppFonts.Hand, 30 * Skin.Scale, Controls.Ink, 1, Skin.Scaled(34), Inner - indent - 44 - 8), indent, 0);
 
             Path star = Icons.Make(Icons.Star, 22, null, 1.8);
             var starButton = Controls.Id(new Grid { Width = 44, Height = 44, Background = Brushes.Transparent, Cursor = Cursors.Hand }, "card-star");
@@ -129,15 +131,15 @@ namespace Rubrica.Ui
             };
             Css.Place(header, starButton, Inner - 44, -5);   // 44 px centred on the 34 px name line
 
-            double y = 34 + 2;
+            double y = Skin.Scaled(34) + 2;
             if (contact.Role.Length > 0)
             {
-                Css.Place(header, new GlyphText(contact.Role.ToUpperInvariant(), AppFonts.Type, 11, Controls.Ink, 2, double.NaN, Inner - indent), indent, y);
-                y += 11 + 2;
+                Css.Place(header, new GlyphText(contact.Role.ToUpperInvariant(), AppFonts.Type, 11 * Skin.Scale, Controls.Ink, 2, double.NaN, Inner - indent), indent, y);
+                y += Skin.Scaled(11) + 2;
             }
             Category category = book.CategoryOf(contact);
-            Css.Place(header, new GlyphText(category == null ? "" : category.Name.ToUpperInvariant(), AppFonts.Type, 10, Controls.Pencil, 2, double.NaN, Inner - indent), indent, y);
-            y += 10 + 6;
+            Css.Place(header, new GlyphText(category == null ? "" : category.Name.ToUpperInvariant(), AppFonts.Type, 10 * Skin.Scale, Controls.Pencil, 2, double.NaN, Inner - indent), indent, y);
+            y += Skin.Scaled(10) + 6;
 
             Css.Place(header, new Rectangle { Width = Inner, Height = 2, Fill = Css.Fill(Css.Hex("#c9564a")) }, 0, y);
             header.Height = y + 2;
@@ -152,28 +154,30 @@ namespace Rubrica.Ui
             Css.Place(row, stamp, Inner - stamp.Width, 0);
 
             // Caption (10) over value (24), the pair centred on the stamp's 46 px.
-            Css.Place(row, new GlyphText(caption, AppFonts.Type, 10, Controls.Pencil, 2), 0, 6);
-            Css.Place(row, new GlyphText(value, AppFonts.Hand, 20, Controls.Ink, 0, 24, Inner - stamp.Width - 12), 0, 16);
+            double captionHeight = Skin.Scaled(10), valueHeight = Skin.Scaled(24), top = Math.Floor((StampHeight - captionHeight - valueHeight) / 2);
+            Css.Place(row, new GlyphText(caption, AppFonts.Type, 10 * Skin.Scale, Controls.Pencil, 2, double.NaN, Inner - stamp.Width - 12), 0, top);
+            Css.Place(row, new GlyphText(value, AppFonts.Hand, 20 * Skin.Scale, Controls.Ink, 0, valueHeight, Inner - stamp.Width - 12), 0, top + captionHeight);
             return row;
         }
 
         /// NOTES over ruled lines. What does not fit is cut with "..."; Edit shows it all.
         static FrameworkElement Notes(string notes, int lines)
         {
-            var block = new Canvas { Width = Inner, Height = 12 + lines * NoteLine };
-            Css.Place(block, new GlyphText(T("NOTES"), AppFonts.Type, 10, Controls.Pencil, 2), 0, 0);
+            double caption = Skin.Scaled(10) + 2;
+            var block = new Canvas { Width = Inner, Height = caption + lines * NoteLine };
+            Css.Place(block, new GlyphText(T("NOTES"), AppFonts.Type, 10 * Skin.Scale, Controls.Pencil, 2), 0, 0);
             for (int i = 1; i <= lines; i++)
-                Css.Place(block, new Rectangle { Width = Inner, Height = 1, Fill = Css.Fill(Css.Rgba(96, 130, 190, 0.3)) }, 0, 12 + i * NoteLine - 1);
+                Css.Place(block, new Rectangle { Width = Inner, Height = 1, Fill = Css.Fill(Css.Rgba(96, 130, 190, 0.3)) }, 0, caption + i * NoteLine - 1);
 
             var written = new List<string>();
-            foreach (string paragraph in notes.Replace("\r", "").Split('\n'))
-                foreach (GlyphText line in GlyphText.Wrap(paragraph, AppFonts.Hand, 18, Controls.Ink, 0, NoteLine, Inner).Children)
+            foreach (string paragraph in notes.Replace("\r", "").Replace('\t', ' ').Split('\n'))
+                foreach (GlyphText line in GlyphText.Wrap(paragraph, AppFonts.Hand, 18 * Skin.Scale, Controls.Ink, 0, NoteLine, Inner).Children)
                     written.Add(line.Text);
 
             for (int i = 0; i < Math.Min(lines, written.Count); i++)
             {
                 bool cut = i == lines - 1 && written.Count > lines;
-                Css.Place(block, new GlyphText(cut ? written[i] + " ..." : written[i], AppFonts.Hand, 18, Controls.Ink, 0, NoteLine, Inner), 0, 12 + i * NoteLine);
+                Css.Place(block, new GlyphText(cut ? written[i] + " ..." : written[i], AppFonts.Hand, 18 * Skin.Scale, Controls.Ink, 0, NoteLine, Inner), 0, caption + i * NoteLine);
             }
             return block;
         }
@@ -183,7 +187,7 @@ namespace Rubrica.Ui
         static Canvas PaperClip()
         {
             const string wire = "M8 16v34a5 5 0 0 0 10 0V14a8 8 0 0 0-16 0v38a11 11 0 0 0 22 0V18";
-            var metal = Css.SvgLinear(true, Css.At("#fbfbf9", 0), Css.At("#b5b5b1", 45), Css.At("#6c6c68", 60), Css.At("#e4e4e1", 100));
+            var metal = Css.SvgLinear(true, Css.At(Skin.Current.Metal("#fbfbf9"), 0), Css.At(Skin.Current.Metal("#b5b5b1"), 45), Css.At(Skin.Current.Metal("#6c6c68"), 60), Css.At(Skin.Current.Metal("#e4e4e1"), 100));
 
             var clip = new Canvas { Width = 26, Height = 66, UseLayoutRounding = false, Background = Brushes.Transparent, Cursor = Cursors.Hand };
             Css.Place(clip, Wire(wire, Css.Fill(Css.Rgba(0, 0, 0, 0.35)), 3), 1.5, 2);

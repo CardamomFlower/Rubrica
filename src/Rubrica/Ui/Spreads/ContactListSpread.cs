@@ -19,14 +19,17 @@ namespace Rubrica.Ui
     /// no margin, names the category beside each contact, and has a fixed header label.
     sealed class ContactListSpread
     {
-        static readonly Color Ink = Controls.Ink;            // titles and names
-        static readonly Color LinkInk = Css.Hex("#2a3352");  // numbers, email, Teams
-        static readonly Color Pencil = Controls.Pencil;      // small typewriter labels
-        static readonly Color Red = Controls.Red;            // letter markers, hover
+        static Color Ink { get { return Controls.Ink; } }          // titles and names
+        static Color LinkInk { get { return Skin.LinkInk; } }      // numbers, email, Teams
+        static Color Pencil { get { return Controls.Pencil; } }    // small typewriter labels
+        static Color Red { get { return Controls.Red; } }          // letter markers, hover
 
-        // Heights from the design. An entry: 24 name + 15 role (14 + 1 gap) + 21 per channel (20 + 1).
+        // Heights from the design. An entry: 24 name + 15 role (14 + 1 gap) + 21 per channel (20 + 1) -
+        // at the size it is drawn at; the operator may have the entries written smaller or larger.
         const double PageWidth = 300, PageHeight = 540, HeaderHeight = 32, HeaderGap = 14, EntryGap = 10;
-        const double NameRowHeight = 24, RoleRowHeight = 15, ChannelRowHeight = 21;
+        static double NameRowHeight { get { return Skin.Scaled(24); } }
+        static double RoleRowHeight { get { return Skin.Scaled(14) + 1; } }
+        static double ChannelRowHeight { get { return Skin.Scaled(20) + 1; } }
 
         readonly Book book;
         readonly string title;
@@ -82,12 +85,13 @@ namespace Rubrica.Ui
             get { return Math.Max(1, (Pages.Count + 1) / 2); }
         }
 
-        /// The spread a contact is written on (0 when it is not in this list).
+        /// Whether the contact is in this list.
         public bool Holds(Contact contact)
         {
             return Pages.Exists(p => p.Contains(contact));
         }
 
+        /// The spread a contact is written on (0 when it is not in this list).
         public int SpreadOf(Contact contact)
         {
             int page = Pages.FindIndex(p => p.Contains(contact));
@@ -218,7 +222,7 @@ namespace Rubrica.Ui
 
             var entry = new Grid();
             if (byLetter && StartsLetter(contact))
-                entry.Children.Add(new GlyphText(book.Initial(contact), AppFonts.Type, 12, Red)
+                entry.Children.Add(new GlyphText(book.Initial(contact), AppFonts.Type, 12 * Skin.Scale, Red)
                 {
                     HorizontalAlignment = HorizontalAlignment.Left,
                     VerticalAlignment = VerticalAlignment.Top,
@@ -232,14 +236,14 @@ namespace Rubrica.Ui
             GlyphText categoryLabel = null;
             Category category = book.CategoryOf(contact);
             if (!byLetter && category != null)
-                categoryLabel = new GlyphText(category.Name.ToUpperInvariant(), AppFonts.Type, 10, Pencil, 2, double.NaN, 110);
+                categoryLabel = new GlyphText(category.Name.ToUpperInvariant(), AppFonts.Type, 10 * Skin.Scale, Pencil, 2, double.NaN, Skin.Scaled(110));
 
             const double starAndGap = 44 + 8;
             double nameRoom = rowWidth - starAndGap - (categoryLabel == null ? 0 : categoryLabel.TextWidth + 8);
 
             bool selected = contact.Id == SelectedId;
             var name = Controls.Id(new InkLink(selected ? Red : Ink, Red, NameRowHeight) { HorizontalAlignment = HorizontalAlignment.Left }, "name-" + contact.Id);
-            name.AddText(book.DisplayName(contact), AppFonts.Hand, 22, 24, 0.5, nameRoom);
+            name.AddText(book.DisplayName(contact), AppFonts.Hand, 22 * Skin.Scale, NameRowHeight, 0.5, nameRoom);
             double nameWidth = ((GlyphText)name.Children[0]).TextWidth;
             int[] found = Highlight == null ? null : Highlight(contact);
             if (found != null) ((GlyphText)name.Children[0]).Mark(found[0], found[1]);
@@ -253,7 +257,7 @@ namespace Rubrica.Ui
             rows.Children.Add(nameRow);
 
             if (contact.Role.Length > 0)
-                rows.Children.Add(new GlyphText(contact.Role.ToUpperInvariant(), AppFonts.Type, 10, Pencil, 1.5, 14, rowWidth - 12)
+                rows.Children.Add(new GlyphText(contact.Role.ToUpperInvariant(), AppFonts.Type, 10 * Skin.Scale, Pencil, 1.5, Skin.Scaled(14), rowWidth - 12)
                 {
                     HorizontalAlignment = HorizontalAlignment.Left,
                     Margin = new Thickness(12, 1, 0, 0),
@@ -261,13 +265,13 @@ namespace Rubrica.Ui
 
             string redLine = RedLine == null ? null : RedLine(contact);
             if (!string.IsNullOrEmpty(redLine))
-                rows.Children.Add(new GlyphText(redLine, AppFonts.Type, 10, Red, 1.5, 14, rowWidth - 12)
+                rows.Children.Add(new GlyphText(redLine, AppFonts.Type, 10 * Skin.Scale, Red, 1.5, Skin.Scaled(14), rowWidth - 12)
                 {
                     HorizontalAlignment = HorizontalAlignment.Left,
                     Margin = new Thickness(12, 1, 0, 0),
                 });
 
-            double textRoom = rowWidth - 12 - 14 - 8;   // indent, icon, gap
+            double textRoom = rowWidth - 12 - Skin.Scaled(14) - 8;   // indent, icon, gap
             for (int i = 0; i < contact.Phones.Count; i++)
             {
                 string number = contact.Phones[i].Number;
@@ -294,7 +298,7 @@ namespace Rubrica.Ui
                 Height = h,
                 RadiusX = w / 2,
                 RadiusY = h * 0.45,
-                Stroke = Css.Fill(Css.Rgba(179, 38, 30, 0.85)),
+                Stroke = Css.Fill(Css.Rgba(Red.R, Red.G, Red.B, 0.85)),
                 StrokeThickness = 2,
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Top,
@@ -307,16 +311,16 @@ namespace Rubrica.Ui
 
         static FrameworkElement ChannelRow(string id, string icon, string text, string label, double textRoom, Action onClick)
         {
-            var row = Controls.Id(new InkLink(LinkInk, Red, 20)
+            var row = Controls.Id(new InkLink(LinkInk, Red, Skin.Scaled(20))
             {
                 HorizontalAlignment = HorizontalAlignment.Left,
                 Margin = new Thickness(12, 1, 0, 0),
             }, id);
             row.MouseLeftButtonUp += delegate { onClick(); };
-            row.AddIcon(icon, 14);
+            row.AddIcon(icon, Skin.Scaled(14));
 
-            GlyphText labelText = label.Length == 0 ? null : new GlyphText(label, AppFonts.Type, 9, Pencil, 1.5, double.NaN, 70);
-            row.AddText(text, AppFonts.Hand, 17, 20, 0, textRoom - (labelText == null ? 0 : labelText.TextWidth + 8));
+            GlyphText labelText = label.Length == 0 ? null : new GlyphText(label, AppFonts.Type, 9 * Skin.Scale, Pencil, 1.5, double.NaN, Skin.Scaled(70));
+            row.AddText(text, AppFonts.Hand, 17 * Skin.Scale, Skin.Scaled(20), 0, textRoom - (labelText == null ? 0 : labelText.TextWidth + 8));
             if (labelText != null) row.AddFixed(labelText);
             return row;
         }

@@ -20,12 +20,18 @@ namespace Rubrica.Ui
         static FrameworkElement strip;
         static DispatcherTimer stripTimer;
 
+        // The strip on show, when it carries a stamp (UNDO), and when it is due to go. A message that
+        // comes in the meantime only covers it: what it offers still holds, so it comes back after.
+        static FrameworkElement offer;
+        static int offerEnds;   // in Environment.TickCount's milliseconds
+
         public static void Attach(Canvas canvas)
         {
             layer = canvas;
             slipGroup = null;
             menuGroup = null;
             strip = null;
+            offer = null;
             if (stripTimer != null) stripTimer.Stop();
         }
 
@@ -57,9 +63,18 @@ namespace Rubrica.Ui
 
         public static bool StripIsOpen { get { return strip != null; } }
 
-        public static void ShowStrip(FrameworkElement newStrip, double x, double y, int seconds)
+        /// offers: the strip has a stamp that does something, and is brought back if a plain message
+        /// covers it before its time is up.
+        public static void ShowStrip(FrameworkElement newStrip, double x, double y, int seconds, bool offers = false)
         {
-            CloseStrip();
+            if (offers)
+            {
+                offer = newStrip;
+                offerEnds = unchecked(Environment.TickCount + seconds * 1000);
+                Canvas.SetLeft(offer, x);
+                Canvas.SetTop(offer, y);
+            }
+            TakeStripAway();
             strip = Controls.Id(newStrip, "strip");
             Css.Place(layer, strip, x, y);
             if (slipGroup != null) layer.Children.Remove(strip);
@@ -67,11 +82,26 @@ namespace Rubrica.Ui
 
             // WPF: a DispatcherTimer ticks on the window's own thread, so it may touch the window.
             stripTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) };
-            stripTimer.Tick += delegate { CloseStrip(); };
+            stripTimer.Tick += delegate { StripIsOver(); };
             stripTimer.Start();
         }
 
+        /// The strip's time is up: it goes, and an offer it was covering comes back for what is left of its own.
+        internal static void StripIsOver()
+        {
+            FrameworkElement covered = strip == offer ? null : offer;
+            int left = unchecked(offerEnds - Environment.TickCount) / 1000;
+            CloseStrip();
+            if (covered != null && left > 0) ShowStrip(covered, Canvas.GetLeft(covered), Canvas.GetTop(covered), left, true);
+        }
+
         public static void CloseStrip()
+        {
+            offer = null;
+            TakeStripAway();
+        }
+
+        static void TakeStripAway()
         {
             if (stripTimer != null) stripTimer.Stop();
             stripTimer = null;
@@ -145,9 +175,9 @@ namespace Rubrica.Ui
             double h = Math.Max(206, written + 18 + stampHeight + padY);
 
             var slip = Css.Box(w, h, new CornerRadius(0),
-                Css.Linear(180, w, h, Css.At("#fdfaf1", 0), Css.At("#f1e8d3", 100)),
+                Css.Linear(180, w, h, Css.At(Skin.Current.Paper("#fdfaf1"), 0), Css.At(Skin.Current.Paper("#f1e8d3"), 100)),
                 Shadow.Outer(0, 18, 40, Css.Rgba(0, 0, 0, 0.6)));
-            slip.Children.Add(new Rectangle { Width = w, Height = h, Stroke = Css.Fill(Css.Hex("#d6cbae")), StrokeThickness = 1, IsHitTestVisible = false });
+            slip.Children.Add(new Rectangle { Width = w, Height = h, Stroke = Css.Fill(Skin.Current.Paper("#d6cbae")), StrokeThickness = 1, IsHitTestVisible = false });
 
             Css.Place(slip, titleLines, padX, padY);
             Css.Place(slip, bodyLines, padX, bodyTop);
@@ -175,7 +205,7 @@ namespace Rubrica.Ui
         {
             const double w = 360, h = 46;
             var strip = Css.Box(w, h, new CornerRadius(0),
-                Css.Linear(180, w, h, Css.At("#fbf6e8", 0), Css.At("#ece3cc", 100)),
+                Css.Linear(180, w, h, Css.At(Skin.Current.Paper("#fbf6e8"), 0), Css.At(Skin.Current.Paper("#ece3cc"), 100)),
                 Shadow.Outer(0, 6, 14, Css.Rgba(0, 0, 0, 0.5)));
 
             double room = w - 16 - 12;

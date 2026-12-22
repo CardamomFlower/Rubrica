@@ -5,15 +5,64 @@ using System.Windows.Media.Imaging;
 
 namespace Rubrica.Ui
 {
-    /// The design's two SVG filter textures (leather grain, paper grain), generated when a
+    /// What covers and pages are made of: the design's two SVG filter textures (leather grain,
+    /// paper grain) and the two other covers there are, generated when a
     /// view that wears them is built (the binder and the cover once each, Setup's inside
     /// cover once per visit, let go of when Setup is left) instead of shipping image files.
     ///
-    /// In the design both are "mix-blend-mode: multiply" layers. WPF has no blend modes,
+    /// In the design they are "mix-blend-mode: multiply" layers. WPF has no blend modes,
     /// but multiplying by a grey value g is the same as covering with black at alpha 1 - g,
     /// so each texture is produced directly as a see-through overlay bitmap.
     static class Textures
     {
+        /// What a cover is made of, as an overlay for a cover of that size.
+        public static BitmapSource Cover(Grain grain, int width, int height)
+        {
+            return grain == Grain.Cloth ? Cloth(width, height) : grain == Grain.Board ? Board(width, height) : Leather(width, height);
+        }
+
+        /// Plain weave: threads two pixels thick going over and under each other, no two quite
+        /// alike, and the cloth a little uneven underneath.
+        static BitmapSource Cloth(int width, int height)
+        {
+            byte[] uneven = new PerlinNoise(11).FractalAlpha(width, height, 0.03, 3);
+            var random = new Random(5);   // a fixed seed: the same cloth every time
+            var across = new double[height / 2 + 1];
+            var down = new double[width / 2 + 1];
+            for (int i = 0; i < across.Length; i++) across[i] = 0.10 * random.NextDouble();
+            for (int i = 0; i < down.Length; i++) down[i] = 0.10 * random.NextDouble();
+
+            byte[] pixels = new byte[width * height * 4];
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                {
+                    bool over = (x / 2 + y / 2) % 2 == 0;   // which of the two threads is on top here
+                    double shade = over ? across[y / 2] + 0.10 * (y % 2) : down[x / 2] + 0.09 + 0.10 * (x % 2);
+                    shade += 0.25 * (uneven[y * width + x] / 255.0 - 0.35);
+                    pixels[(y * width + x) * 4 + 3] = (byte)Math.Round(Math.Min(Math.Max(shade, 0), 1) * 255);   // black, alpha only
+                }
+            return ToBitmap(pixels, width, height);
+        }
+
+        /// Cardboard: a fine grain, and short fibres lying any way.
+        static BitmapSource Board(int width, int height)
+        {
+            byte[] fine = new PerlinNoise(9).FractalAlpha(width, height, 0.6, 3), uneven = new PerlinNoise(4).FractalAlpha(width, height, 0.02, 2);
+            var shade = new double[width * height];
+            for (int i = 0; i < shade.Length; i++) shade[i] = 0.05 + 0.22 * (fine[i] / 255.0 - 0.35) + 0.16 * (uneven[i] / 255.0 - 0.4);
+
+            var random = new Random(3);
+            for (int n = 0; n < width * height / 220; n++)
+            {
+                double x = random.Next(width), y = random.Next(height), angle = random.NextDouble() * Math.PI, dark = 0.05 + 0.13 * random.NextDouble();
+                for (int step = random.Next(3, 10); step > 0; step--, x += Math.Cos(angle), y += Math.Sin(angle))
+                    if (x >= 0 && y >= 0 && x < width && y < height) shade[(int)y * width + (int)x] += dark;
+            }
+            byte[] pixels = new byte[width * height * 4];
+            for (int i = 0; i < shade.Length; i++) pixels[i * 4 + 3] = (byte)Math.Round(Math.Min(Math.Max(shade[i], 0), 1) * 255);
+            return ToBitmap(pixels, width, height);
+        }
+
         /// Filter "leather": fractal noise (0.055, 4 octaves, seed 7) used as a height map and
         /// lit by a distant white light (azimuth 130, elevation 58, surfaceScale 1.8);
         /// multiplied over the cover at 70% opacity.

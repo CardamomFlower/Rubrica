@@ -24,8 +24,12 @@ namespace Rubrica.Ui
         /// The other language was picked: the window remembers it and draws everything again.
         public event Action<Language> LanguageChanged;
 
+        /// CHANGE THE LOOK was pressed.
+        public event Action LookRequested;
+
         const double PanelWidth = 362, PanelHeight = 608, PageWidth = 300;
         const double SlipWidth = 214, SlipHeight = 124;
+        const double SlipRise = 34;     // enough to bring out the line that the slip in front covers
 
         readonly Book book;
         FrameworkElement insideCover;   // two leather textures: built once per visit (the window drops the spread on leaving)
@@ -47,13 +51,15 @@ namespace Rubrica.Ui
             var panel = Css.Box(PanelWidth, PanelHeight, radius,
                 new[] { Css.Fill(leather), Css.Linear(160, PanelWidth, PanelHeight, Css.At(Css.Rgba(255, 255, 255, 0.08), 0), Css.At(Css.Rgba(0, 0, 0, 0.3), 100)) },
                 Shadow.Inset(0, 0, 30, Css.Rgba(0, 0, 0, 0.5)));
-            panel.Children.Add(BinderView.Texture(Textures.Leather((int)PanelWidth, (int)PanelHeight), PanelWidth, PanelHeight, radius));
-            Css.Place(panel, BinderView.Stitching(PanelWidth - 16, PanelHeight - 16, new CornerRadius(3)), 8, 8);
+            panel.Children.Add(BinderView.Texture(Textures.Cover(Skin.Current.Grain, (int)PanelWidth, (int)PanelHeight), PanelWidth, PanelHeight, radius));
+            if (Skin.Current.Stitched) Css.Place(panel, BinderView.Stitching(PanelWidth - 16, PanelHeight - 16, new CornerRadius(3)), 8, 8);
 
-            Css.Place(panel, new GlyphText(T("DATA"), AppFonts.Type, 12, Css.Rgba(255, 255, 255, 0.55), 3)
+            // Pressed into the cover: light letters with a dark edge above, or the other way round on a pale one.
+            bool pale = leather.R + leather.G + leather.B > 330;
+            Css.Place(panel, new GlyphText(T("DATA"), AppFonts.Type, 12, pale ? Css.Rgba(0, 0, 0, 0.6) : Css.Rgba(255, 255, 255, 0.55), 3)
             {
-                ShadowBrush = Css.Fill(Css.Rgba(0, 0, 0, 0.6)),
-                ShadowOffset = new Vector(0, -1),
+                ShadowBrush = Css.Fill(pale ? Css.Rgba(255, 255, 255, 0.35) : Css.Rgba(0, 0, 0, 0.6)),
+                ShadowOffset = new Vector(0, pale ? 1 : -1),
                 IsHitTestVisible = false,
             }, 24, 26);
 
@@ -72,28 +78,37 @@ namespace Rubrica.Ui
             if (handler != null) handler();
         }
 
-        /// A slip of paper sticking out of the pocket: a typed title and what it does.
+        /// A slip of paper sticking out of the pocket: a typed title and what it does. Under the
+        /// mouse it rises a little, because the ones in front half cover the ones behind.
         static Canvas Slip(string title, string hint, double tilt, string id, Action onClick)
         {
             var slip = Css.Box(SlipWidth, SlipHeight, new CornerRadius(0),
-                Css.Linear(180, SlipWidth, SlipHeight, Css.At("#fdfaf1", 0), Css.At("#efe6cf", 100)),
+                Css.Linear(180, SlipWidth, SlipHeight, Css.At(Skin.Current.Paper("#fdfaf1"), 0), Css.At(Skin.Current.Paper("#efe6cf"), 100)),
                 Shadow.Outer(0, 6, 14, Css.Rgba(0, 0, 0, 0.45)));
-            slip.Children.Add(new Rectangle { Width = SlipWidth, Height = SlipHeight, Stroke = Css.Fill(Css.Hex("#d6cbae")), StrokeThickness = 1, IsHitTestVisible = false });
+            slip.Children.Add(new Rectangle { Width = SlipWidth, Height = SlipHeight, Stroke = Css.Fill(Skin.Current.Paper("#d6cbae")), StrokeThickness = 1, IsHitTestVisible = false });
 
             // 1 px border + 18 px padding; the hint 6 px under the title's line.
             var titleText = new GlyphText(title, AppFonts.Type, 16, Controls.Ink, 3) { IsHitTestVisible = false };
             Css.Place(slip, titleText, 19, 19);
             Css.Place(slip, new GlyphText(hint, AppFonts.Type, 10, Controls.Pencil, 2) { IsHitTestVisible = false }, 19, 19 + titleText.LineHeight + 6);
 
-            Css.BrightenOnHover(slip, new CornerRadius(0));
-            slip.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e)
+            // The place the slip lies in does not move: it is what the mouse is on, or a slip rising
+            // from under the pointer would fall back at once, and rise again, for ever.
+            var place = new Canvas { Width = SlipWidth, Height = SlipHeight, Background = Brushes.Transparent, Cursor = Cursors.Hand };
+            var rise = new TranslateTransform();
+            slip.RenderTransform = rise;
+            place.Children.Add(slip);
+            place.MouseEnter += delegate { Motion.Go(rise, TranslateTransform.YProperty, -SlipRise, 0.18, 0, true); };
+            place.MouseLeave += delegate { Motion.Go(rise, TranslateTransform.YProperty, 0, 0.18, 0, true); };
+            Css.BrightenOnHover(slip, new CornerRadius(0), 0.08, place);
+            place.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e)
             {
                 e.Handled = true;
                 onClick();
             };
-            slip.RenderTransformOrigin = new Point(0.5, 0.5);
-            slip.RenderTransform = new RotateTransform(tilt);
-            return Controls.Id(slip, id);
+            place.RenderTransformOrigin = new Point(0.5, 0.5);
+            place.RenderTransform = new RotateTransform(tilt);
+            return Controls.Id(place, id);
         }
 
         /// The pocket: the lower 300 px of the panel, its upper edge cut slantwise
@@ -105,8 +120,8 @@ namespace Rubrica.Ui
             var square = new CornerRadius(0);
             var pocket = Css.Box(w, h, square,
                 new[] { Css.Fill(leather), Css.Linear(180, w, h, Css.At(Css.Rgba(0, 0, 0, 0.12), 0), Css.At(Css.Rgba(0, 0, 0, 0.38), 100)) });
-            pocket.Children.Add(BinderView.Texture(Textures.Leather((int)w, (int)h), w, h, square));
-            Css.Place(pocket, BinderView.Stitching(w - 20, h - 70, square), 10, 60);
+            pocket.Children.Add(BinderView.Texture(Textures.Cover(Skin.Current.Grain, (int)w, (int)h), w, h, square));
+            if (Skin.Current.Stitched) Css.Place(pocket, BinderView.Stitching(w - 20, h - 70, square), 10, 60);
 
             var edge = new StreamGeometry();
             using (StreamGeometryContext path = edge.Open())
@@ -149,6 +164,11 @@ namespace Rubrica.Ui
             choices.Children.Add(LanguageChoice("ITALIANO", Language.Italian, "setup-language-it"));
             language.Children.Add(choices);
             page.Children.Add(language);
+
+            Canvas look = Controls.Id(Controls.Stamp(T("CHANGE THE LOOK"), StampStyle.DarkOutline, -1, () => Raise(LookRequested)), "setup-look");
+            look.HorizontalAlignment = HorizontalAlignment.Left;
+            look.Margin = new Thickness(0, 22, 0, 0);
+            page.Children.Add(look);
             return page;
         }
 

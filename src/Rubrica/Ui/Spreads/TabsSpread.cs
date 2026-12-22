@@ -22,15 +22,21 @@ namespace Rubrica.Ui
         /// Tabs were added, moved or deleted: save, redraw the tabs, and ask for the pages again.
         public event Action Changed;
 
+        /// Only what the pages show changed - the colour picked, the question on the right: ask for
+        /// them again. The book is as it was.
+        public event Action Redraw;
+
         const double PageWidth = 300;
+        const string NewNameId = "tabs-new-name";
 
         readonly Book book;
         Category pendingDelete;         // the tab the slip on the right page is asking about
-        int moveTo;                     // index into Others(pendingDelete)
+        Category moveTo;                // where its contacts would go; null = the first of the others
         int colour;                     // index into Category.Palette, for the next tab
         string newName = "";
         readonly List<Action> pendingRenames = new List<Action>();   // one per name field of the page as last built
-        bool focusNewName;              // a tab was just added: the caret goes back where the next name is typed
+        readonly List<PaperLine> fields = new List<PaperLine>();     // the name fields of the page as last built, the new tab's too
+        string caretIn;                 // the id of the one that gets the caret when the page is drawn again
 
         public TabsSpread(Book book)
         {
@@ -44,6 +50,9 @@ namespace Rubrica.Ui
         {
             CommitRenames();   // whatever made the page be drawn again, a name being typed is not lost
             pendingRenames.Clear();
+            foreach (PaperLine field in fields)
+                if (caretIn == null && field.HasCaret) caretIn = field.Id;
+            fields.Clear();
             var page = new StackPanel { Width = PageWidth };
             page.Children.Add(Controls.PageHeader(T("TABS"), T("MANAGE CATEGORIES")));
 
@@ -56,6 +65,10 @@ namespace Rubrica.Ui
             page.Children.Add(rows);
 
             page.Children.Add(AddSection());
+
+            PaperLine typed = fields.Find(f => f.Id == caretIn);   // none when its tab was deleted
+            if (typed != null) typed.TakeCaret();
+            caretIn = null;
             return page;
         }
 
@@ -67,6 +80,7 @@ namespace Rubrica.Ui
             Css.Place(row, Controls.Swatch(Css.Hex(category.Colour), 22, 3), 0, 13);
 
             var name = new PaperLine(96, "tabs-name-" + category.Id, 20, false) { Text = category.Name };
+            fields.Add(name);
             Action commit = delegate
             {
                 if (name.Text.Length == 0 || name.Text == category.Name)
@@ -123,7 +137,7 @@ namespace Rubrica.Ui
                 X2 = width,
                 Y1 = 0.5,
                 Y2 = 0.5,
-                Stroke = Css.Fill(Css.Rgba(27, 34, 51, 0.3)),
+                Stroke = Css.Fill(Css.Rgba(Controls.Ink.R, Controls.Ink.G, Controls.Ink.B, 0.3)),
                 StrokeThickness = 1,
                 StrokeDashArray = new DoubleCollection { 3, gap },
                 UseLayoutRounding = false,
@@ -156,24 +170,13 @@ namespace Rubrica.Ui
             for (int i = 0; i < Category.Palette.Length; i++)
             {
                 int index = i;
-                var swatch = Controls.Id(Controls.Swatch(Css.Hex(Category.Palette[i]), 26, 4), "tabs-swatch-" + i);
-                // The canvas frames every swatch in translucent white; the chosen one is framed in ink.
-                swatch.Children.Add(new Rectangle
-                {
-                    Width = 26,
-                    Height = 26,
-                    RadiusX = 3,
-                    RadiusY = 3,
-                    StrokeThickness = 2,
-                    Stroke = Css.Fill(i == colour ? Controls.Ink : Css.Rgba(255, 255, 255, 0.6)),
-                    IsHitTestVisible = false,
-                });
+                Canvas swatch = Controls.ColourChoice(Css.Hex(Category.Palette[i]), i == colour, "tabs-swatch-" + i);
                 swatch.Margin = new Thickness(i == 0 ? 0 : 6, 9, 0, 9);
-                swatch.Cursor = Cursors.Hand;
                 swatch.MouseLeftButtonUp += delegate
                 {
                     colour = index;
-                    if (Changed != null) Changed();
+                    caretIn = NewNameId;   // a colour is picked for a name about to be typed, or half typed
+                    if (Redraw != null) Redraw();
                 };
                 swatches.Children.Add(swatch);
             }
@@ -184,14 +187,15 @@ namespace Rubrica.Ui
             // (A stamp marks its click as handled, so a handler added to it afterwards never runs.)
             Action addTab = null;
             Canvas add = Controls.Id(Controls.Stamp(T("ADD"), StampStyle.RedSolid, -1.5, () => addTab(), 12), "tabs-add");
-            var name = new PaperLine(PageWidth - 10 - add.Width, "tabs-new-name") { Text = newName };
+            var name = new PaperLine(PageWidth - 10 - add.Width, NewNameId) { Text = newName };
+            fields.Add(name);
             name.Box.TextChanged += delegate { newName = name.Box.Text; };
             addTab = delegate
             {
                 CommitRenames();
                 if (book.AddCategory(name.Text, Category.Palette[colour]) == null) return;
                 newName = "";
-                focusNewName = true;
+                caretIn = NewNameId;
                 colour = Math.Min(book.Categories.Count, Category.Palette.Length - 1);
                 if (Changed != null) Changed();
             };
@@ -201,14 +205,6 @@ namespace Rubrica.Ui
                 addTab();
                 e.Handled = true;
             };
-
-            if (focusNewName)
-            {
-                // The page was drawn again and the field that had the caret is gone: without this the
-                // next name typed would go to the window, where "n" and "/" are shortcuts.
-                focusNewName = false;
-                name.Box.Dispatcher.BeginInvoke(new Action(() => name.Box.Focus()), System.Windows.Threading.DispatcherPriority.Input);
-            }
 
             var line = new Canvas { Width = PageWidth, Height = add.Height, Margin = new Thickness(0, 6, 0, 0) };
             Css.Place(line, name, 0, 1);
@@ -243,8 +239,8 @@ namespace Rubrica.Ui
         {
             CommitRenames();
             pendingDelete = category;
-            moveTo = 0;
-            if (Changed != null) Changed();
+            moveTo = null;
+            if (Redraw != null) Redraw();
         }
 
         List<Category> Others(Category category)
@@ -258,6 +254,7 @@ namespace Rubrica.Ui
             double inner = PageWidth - 2 * pad;
             int holds = book.CountIn(category);
             List<Category> others = Others(category);
+            Func<int> target = () => Math.Max(0, others.IndexOf(moveTo));   // by tab, not by place: the arrows on the left may move them meanwhile
 
             var lines = new StackPanel { Width = inner };
             lines.Children.Add(GlyphText.Wrap(T("DELETE TAB {0}?", category.Name.ToUpperInvariant()), AppFonts.Type, 14, Controls.Red, 2, 14, inner));
@@ -270,21 +267,21 @@ namespace Rubrica.Ui
             {
                 var names = new List<string>();
                 foreach (Category other in others) names.Add(other.Name);
-                var select = new PaperSelect(inner, "tabs-move-to", names, moveTo) { Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
-                select.Changed += delegate { moveTo = select.SelectedIndex; };
+                var select = new PaperSelect(inner, "tabs-move-to", names, target()) { Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
+                select.Changed += delegate { moveTo = others[select.SelectedIndex]; };
                 lines.Children.Add(select);
             }
 
             Canvas delete = Controls.Id(Controls.Stamp(T("DELETE TAB"), StampStyle.RedSolid, -1.5, delegate
             {
-                book.DeleteCategory(category, others[Math.Min(moveTo, others.Count - 1)]);
+                book.DeleteCategory(category, others[target()]);
                 pendingDelete = null;
                 if (Changed != null) Changed();
             }), "tabs-slip-delete");
             Canvas keep = Controls.Id(Controls.Stamp(T("KEEP"), StampStyle.DarkOutline, 1, delegate
             {
                 pendingDelete = null;
-                if (Changed != null) Changed();
+                if (Redraw != null) Redraw();
             }), "tabs-slip-keep");
             var stamps = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12 + 6, 0, 0) };
             keep.Margin = new Thickness(0, 0, 12, 0);
@@ -297,9 +294,9 @@ namespace Rubrica.Ui
             double height = pad + lines.DesiredSize.Height + 18 + 1;
 
             var slip = Controls.Id(Css.Box(PageWidth, height, new CornerRadius(0),
-                Css.Linear(180, PageWidth, height, Css.At("#fdfaf1", 0), Css.At("#f1e8d3", 100)),
+                Css.Linear(180, PageWidth, height, Css.At(Skin.Current.Paper("#fdfaf1"), 0), Css.At(Skin.Current.Paper("#f1e8d3"), 100)),
                 Shadow.Outer(0, 8, 18, Css.Rgba(0, 0, 0, 0.28))), "tabs-slip");
-            slip.Children.Add(new Rectangle { Width = PageWidth, Height = height, Stroke = Css.Fill(Css.Hex("#d6cbae")), StrokeThickness = 1, IsHitTestVisible = false });
+            slip.Children.Add(new Rectangle { Width = PageWidth, Height = height, Stroke = Css.Fill(Skin.Current.Paper("#d6cbae")), StrokeThickness = 1, IsHitTestVisible = false });
             Css.Place(slip, lines, pad, pad);
             slip.RenderTransformOrigin = new Point(0.5, 0.5);
             slip.RenderTransform = new RotateTransform(1.2);

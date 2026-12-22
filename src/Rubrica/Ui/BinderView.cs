@@ -73,7 +73,7 @@ namespace Rubrica.Ui
         public static Brush Desk()
         {
             return Css.RadialRelative(0.5, 0.35, 678.8 / 960, 661.9 / 720,
-                Css.At("#2b2620", 0), Css.At("#17140f", 55), Css.At("#0a0907", 100));
+                Css.At(Skin.Current.Desk("#2b2620"), 0), Css.At(Skin.Current.Desk("#17140f"), 55), Css.At(Skin.Current.Desk("#0a0907"), 100));
         }
 
         // ---- what changes --------------------------------------------------------------
@@ -136,7 +136,7 @@ namespace Rubrica.Ui
             {
                 string key = keys[i];
                 bool isCurrent = key == current;
-                Canvas tab = Controls.Id(SideTab(labels[i], Css.Hex("#4a4a48"), false, isCurrent, false, 100), "lefttab-" + key);
+                Canvas tab = Controls.Id(SideTab(labels[i], Skin.Current.Metal("#4a4a48"), false, isCurrent, false, 100), "lefttab-" + key);
                 tab.MouseLeftButtonUp += delegate { if (LeftTabClicked != null) LeftTabClicked(key); };
                 Css.Place(leftTabs, tab, isCurrent ? 10 : 18, 72 + i * 114);
             }
@@ -146,7 +146,7 @@ namespace Rubrica.Ui
         {
             page.Content.Child = content;
             page.Number.Children.Clear();
-            page.Number.Children.Add(CenteredText(new GlyphText(number.ToString(), AppFonts.Type, 11, Css.Hex("#6b6252"), 2), 362, 11));
+            page.Number.Children.Add(CenteredText(new GlyphText(number.ToString(), AppFonts.Type, 11, Controls.Pencil, 2), 362, 11));
             // A corner with nothing behind it stays drawn but does not react.
             page.Curl.IsHitTestVisible = canTurn;
         }
@@ -182,8 +182,8 @@ namespace Rubrica.Ui
         {
             var radius = new CornerRadius(22);
             var cover = Css.Box(856, 672, radius, new[] { Css.Fill(coverColor), Sheen(856, 672) }, CoverShadows());
-            cover.Children.Add(Texture(Textures.Leather(856, 672), 856, 672, radius));
-            Css.Place(cover, Stitching(836, 652, new CornerRadius(15)), 10, 10);
+            cover.Children.Add(Texture(Textures.Cover(Skin.Current.Grain, 856, 672), 856, 672, radius));
+            if (Skin.Current.Stitched) Css.Place(cover, Stitching(836, 652, new CornerRadius(15)), 10, 10);
 
             // The dark well the pages lie in.
             Css.Place(cover, Css.Box(788, 620, new CornerRadius(6), Css.Fill(Css.Hex("#1a1714")),
@@ -193,14 +193,14 @@ namespace Rubrica.Ui
 
             var paper = Textures.Paper(362, 608);
             leftLeaf = new Canvas();
-            Css.Place(leftLeaf, Css.Box(362, 608, new CornerRadius(3), Css.Fill(Css.Hex("#cfc3a4"))), 39, 38);
-            Css.Place(leftLeaf, Css.Box(362, 608, new CornerRadius(3), Css.Fill(Css.Hex("#e0d5b8"))), 40, 35);
+            Css.Place(leftLeaf, Css.Box(362, 608, new CornerRadius(3), Css.Fill(Skin.Current.Paper("#cfc3a4"))), 39, 38);
+            Css.Place(leftLeaf, Css.Box(362, 608, new CornerRadius(3), Css.Fill(Skin.Current.Paper("#e0d5b8"))), 40, 35);
             Css.Place(leftLeaf, Page(true, paper, out leftPage), 42, 32);
             cover.Children.Add(leftLeaf);
             insideCover = Css.Place(cover, new Canvas { Width = 362, Height = 608 }, 42, 32);
 
-            Css.Place(cover, Css.Box(362, 608, new CornerRadius(3), Css.Fill(Css.Hex("#cfc3a4"))), 455, 38);
-            Css.Place(cover, Css.Box(362, 608, new CornerRadius(3), Css.Fill(Css.Hex("#e0d5b8"))), 454, 35);
+            Css.Place(cover, Css.Box(362, 608, new CornerRadius(3), Css.Fill(Skin.Current.Paper("#cfc3a4"))), 455, 38);
+            Css.Place(cover, Css.Box(362, 608, new CornerRadius(3), Css.Fill(Skin.Current.Paper("#e0d5b8"))), 454, 35);
             Css.Place(cover, Page(false, paper, out rightPage), 452, 32);
 
             Css.Place(cover, Rings(), 370, 32);
@@ -227,7 +227,7 @@ namespace Rubrica.Ui
             };
         }
 
-        /// The seam: a dashed line, 3 px on and 2 px off. The canvas says 1.5 px wide, but a
+        /// The seam: a dashed line, 3 px on and 2 px off. The design says 1.5 px wide, but a
         /// browser rounds border widths down to whole pixels, so it is 1. "radius" is the CSS
         /// border-radius, measured on the outer edge; WPF measures a rounded rectangle on the
         /// middle of its stroke.
@@ -276,7 +276,7 @@ namespace Rubrica.Ui
             // The spine side is the darker, more rounded one.
             var radius = isLeft ? new CornerRadius(3, 6, 6, 3) : new CornerRadius(6, 3, 3, 6);
             var page = Css.Box(362, 608, radius,
-                Css.Linear(isLeft ? 270 : 90, 362, 608, Css.At("#dfd3b5", 0), Css.At("#efe7d1", 9), Css.At("#f5efdd", 100)),
+                Css.Linear(isLeft ? 270 : 90, 362, 608, Css.At(Skin.Current.Paper("#dfd3b5"), 0), Css.At(Skin.Current.Paper("#efe7d1"), 9), Css.At(Skin.Current.Paper("#f5efdd"), 100)),
                 Shadow.Outer(0, 2, 6, Css.Rgba(0, 0, 0, 0.4)));
 
             // overflow: hidden - applies to what is on the page, not to the page's own shadow.
@@ -319,7 +319,7 @@ namespace Rubrica.Ui
             double angle = isLeft ? 225 : 135;   // "to bottom left" / "to bottom right" on a square
             var clear = Css.Rgba(0, 0, 0, 0);
             var fold = Css.Linear(angle, 44, 44,
-                Css.At("#fbf6e8", 0), Css.At("#fbf6e8", 50), Css.At("#d9ceb0", 50), Css.At("#d9ceb0", 100));
+                Css.At(Skin.Current.Paper("#fbf6e8"), 0), Css.At(Skin.Current.Paper("#fbf6e8"), 50), Css.At(Skin.Current.Paper("#d9ceb0"), 50), Css.At(Skin.Current.Paper("#d9ceb0"), 100));
             var crease = Css.Linear(angle, 44, 44,
                 Css.At(clear, 0), Css.At(clear, 45), Css.At(Css.Rgba(0, 0, 0, 0.25), 50), Css.At(clear, 56), Css.At(clear, 100));
             var curl = Css.Box(44, 44, Square, new[] { fold, crease });
@@ -333,9 +333,9 @@ namespace Rubrica.Ui
         static Canvas SpineBar()
         {
             var bar = Css.SvgLinear(false,
-                Css.At("#2f2f2d", 0), Css.At("#8a8a87", 12), Css.At("#e0e0dd", 35), Css.At("#c6c6c3", 50),
-                Css.At("#7b7b78", 70), Css.At("#3d3d3b", 90), Css.At("#262624", 100));
-            var rivet = Css.SvgRadial(0.35, 0.35, 0.7, Css.At("#f0f0ee", 0), Css.At("#a9a9a6", 50), Css.At("#4a4a48", 100));
+                Css.At(Skin.Current.Metal("#2f2f2d"), 0), Css.At(Skin.Current.Metal("#8a8a87"), 12), Css.At(Skin.Current.Metal("#e0e0dd"), 35), Css.At(Skin.Current.Metal("#c6c6c3"), 50),
+                Css.At(Skin.Current.Metal("#7b7b78"), 70), Css.At(Skin.Current.Metal("#3d3d3b"), 90), Css.At(Skin.Current.Metal("#262624"), 100));
+            var rivet = Css.SvgRadial(0.35, 0.35, 0.7, Css.At(Skin.Current.Metal("#f0f0ee"), 0), Css.At(Skin.Current.Metal("#a9a9a6"), 50), Css.At(Skin.Current.Metal("#4a4a48"), 100));
 
             // SVG geometry uses half pixels on purpose: no rounding in here.
             var spine = new Canvas { Width = 60, Height = 590, UseLayoutRounding = false, SnapsToDevicePixels = false, IsHitTestVisible = false };
@@ -362,9 +362,9 @@ namespace Rubrica.Ui
         static Canvas Rings()
         {
             var tube = Css.SvgLinear(true,
-                Css.At("#5c5c5a", 0), Css.At("#cfcfcc", 12), Css.At("#fbfbfa", 30), Css.At("#d6d6d3", 50),
-                Css.At("#8f8f8c", 68), Css.At("#4b4b49", 88), Css.At("#7a7a78", 100));
-            var boss = Css.SvgRadial(0.4, 0.4, 0.7, Css.At("#9a9a97", 0), Css.At("#5a5a58", 70), Css.At("#2e2e2c", 100));
+                Css.At(Skin.Current.Metal("#5c5c5a"), 0), Css.At(Skin.Current.Metal("#cfcfcc"), 12), Css.At(Skin.Current.Metal("#fbfbfa"), 30), Css.At(Skin.Current.Metal("#d6d6d3"), 50),
+                Css.At(Skin.Current.Metal("#8f8f8c"), 68), Css.At(Skin.Current.Metal("#4b4b49"), 88), Css.At(Skin.Current.Metal("#7a7a78"), 100));
+            var boss = Css.SvgRadial(0.4, 0.4, 0.7, Css.At(Skin.Current.Metal("#9a9a97"), 0), Css.At(Skin.Current.Metal("#5a5a58"), 70), Css.At(Skin.Current.Metal("#2e2e2c"), 100));
 
             var rings = new Canvas { Width = 116, Height = 608, UseLayoutRounding = false, SnapsToDevicePixels = false, IsHitTestVisible = false };
             foreach (double y in new double[] { 78, 116, 154, 454, 492, 530 })
@@ -386,10 +386,10 @@ namespace Rubrica.Ui
             var radius = new CornerRadius(8, 8, 0, 0);
             double h = isCurrent ? 56 : 48;
             var tab = Controls.Id(Css.Box(92, h, radius,
-                Css.Linear(180, 92, h, Css.At(isCurrent ? "#fbf6e8" : "#f1e8d3", 0), Css.At(isCurrent ? "#f1e8d3" : "#dfd3b6", 100)),
+                Css.Linear(180, 92, h, Css.At(Skin.Current.Paper(isCurrent ? "#fbf6e8" : "#f1e8d3"), 0), Css.At(Skin.Current.Paper(isCurrent ? "#f1e8d3" : "#dfd3b6"), 100)),
                 isCurrent ? Shadow.Outer(0, -2, 4, Css.Rgba(0, 0, 0, 0.35)) : Shadow.Outer(0, -1, 3, Css.Rgba(0, 0, 0, 0.35))), "toptab-" + key);
 
-            var text = new GlyphText(label, AppFonts.Type, 12, Css.Hex(isCurrent ? "#b3261e" : "#3b3324"), 2);
+            var text = new GlyphText(label, AppFonts.Type, 12, isCurrent ? Controls.Red : Skin.Current.Label, 2);
             Css.Place(tab, CenteredText(text, 92, 12), 0, isCurrent ? 8 : 7);
             Css.BrightenOnHover(tab, radius);
             tab.MouseLeftButtonUp += delegate { if (TopTabClicked != null) TopTabClicked(key); };
@@ -434,13 +434,15 @@ namespace Rubrica.Ui
                 line.Children.Add(star);
                 room -= 18;
             }
-            line.Children.Add(new GlyphText(label.ToUpperInvariant(), AppFonts.Type, 12, Colors.White, 2, double.NaN, room)
+            var text = new GlyphText(label.ToUpperInvariant(), AppFonts.Type, 12, Colors.White, 2, double.NaN, room)
             {
                 VerticalAlignment = VerticalAlignment.Center,
                 // text-shadow: 0 1px 1px - one pixel down on screen is one pixel along the turned line
                 ShadowBrush = Css.Fill(Css.Rgba(0, 0, 0, 0.5)),
                 ShadowOffset = new Vector(1, 0),
-            });
+            };
+            text.ScrollsWith(tab);
+            line.Children.Add(text);
             // WPF: LayoutTransform turns the element and the room it takes, so it can be centred turned.
             line.LayoutTransform = new RotateTransform(onRight ? 90 : -90);
 

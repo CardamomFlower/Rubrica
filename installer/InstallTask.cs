@@ -73,7 +73,10 @@ namespace Rubrica.Setup
             }
 
             // ---- shortcuts
+            // One that was not asked for may be there from an earlier install: it stays, and counts.
             var outcome = Outcome.Done("");
+            outcome.StartMenuShortcut = HasShortcut(places.StartMenuFolder, places);
+            outcome.DesktopShortcut = HasShortcut(places.DesktopFolder, places);
             if (startMenuShortcut)
                 outcome.StartMenuShortcut = MakeShortcut(places.StartMenuFolder, places, problems, T("The shortcut in the Start Menu could not be made."),
                                                          T("A shortcut called Rubrica in the Start Menu opens something else: it was left as it is."));
@@ -93,6 +96,13 @@ namespace Rubrica.Setup
 
             outcome.Message = string.Join(" ", problems);
             return outcome;
+        }
+
+        static bool HasShortcut(string folder, Places places)
+        {
+            if (string.IsNullOrEmpty(folder)) return false;
+            string link = Path.Combine(folder, Places.ShortcutName);
+            return File.Exists(link) && Files.PointsAt(link, places.InstalledExe);
         }
 
         /// "Rubrica" is also the Italian for a phone book: a Rubrica.lnk that is already there and

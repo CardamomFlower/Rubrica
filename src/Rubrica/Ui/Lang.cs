@@ -7,7 +7,7 @@ namespace Rubrica.Ui
     enum Language { English, Italian }
 
     /// Every word the program says, in English and in Italian.
-    /// The code is written with the English text, as the design canvas draws it, and passes
+    /// The code is written with the English text, as the design draws it, and passes
     /// it through T(): the English is the key, the Italian is looked up in the table below.
     /// A text with no Italian is shown in English and noted in Missing, which the tests read.
     static class Lang
@@ -192,6 +192,26 @@ namespace Rubrica.Ui
             { "FOCUS SEARCH", "VAI ALLA RICERCA" },
             { "CLOSE / BACK", "CHIUDI / INDIETRO" },
             { "LANGUAGE", "LINGUA" },
+            { "CHANGE THE LOOK", "CAMBIA ASPETTO" },
+
+            // the look
+            { "LOOK", "ASPETTO" },
+            { "THE BINDER", "IL RACCOGLITORE" },
+            { "MADE OF", "FATTO DI" },
+            { "LEATHER", "CUOIO" },
+            { "LINEN", "TELA" },
+            { "CARDBOARD", "CARTONE" },
+            { "NIGHT", "NOTTE" },
+            { "COLOR OF THE COVER", "COLORE DELLA COPERTINA" },
+            { "THE WRITING", "LA SCRITTURA" },
+            { "NAME ON THE COVER", "NOME SULLA COPERTINA" },
+            { "INK", "INCHIOSTRO" },
+            { "SIZE OF NAMES AND NUMBERS", "GRANDEZZA DI NOMI E NUMERI" },
+            { "SMALL", "PICCOLA" },
+            { "NORMAL", "NORMALE" },
+            { "LARGE", "GRANDE" },
+            { "LIKE THIS", "COS\u00cc" },
+            { "Name Surname", "Nome Cognome" },
 
             // import, export, backup
             { "Import contacts", "Importa contatti" },

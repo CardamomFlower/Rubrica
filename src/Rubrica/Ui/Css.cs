@@ -49,7 +49,7 @@ namespace Rubrica.Ui
         public static Shadow Inset(double dx, double dy, double blur, Color color) { return new Shadow(true, dx, dy, blur, color); }
     }
 
-    /// Translates the CSS vocabulary of the design canvas (colours, gradients, box shadows)
+    /// Translates the CSS vocabulary of the design (colours, gradients, box shadows)
     /// into WPF objects, so the screens can be written with the design's own numbers.
     static class Css
     {
@@ -442,7 +442,8 @@ namespace Rubrica.Ui
 
         /// The design's "filter: brightness(1.08)" on hover, as a faint white veil.
         /// Call it last, so the veil sits above the box's content.
-        public static void BrightenOnHover(Canvas box, CornerRadius radius, double strength = 0.08)
+        /// area: what the mouse has to be on, when it is not the box itself.
+        public static void BrightenOnHover(Canvas box, CornerRadius radius, double strength = 0.08, FrameworkElement area = null)
         {
             var veil = new Border
             {
@@ -455,8 +456,8 @@ namespace Rubrica.Ui
             };
             box.Children.Add(veil);
             box.Cursor = System.Windows.Input.Cursors.Hand;
-            box.MouseEnter += delegate { veil.Opacity = 1; };
-            box.MouseLeave += delegate { veil.Opacity = 0; };
+            (area ?? box).MouseEnter += delegate { veil.Opacity = 1; };
+            (area ?? box).MouseLeave += delegate { veil.Opacity = 0; };
         }
 
         /// Adds a child at the given position; returns it so calls can be nested.

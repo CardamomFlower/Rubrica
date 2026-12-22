@@ -25,7 +25,7 @@ Perlin's noise function. Copyright (c) W3C (MIT, ERCIM, Keio, Beihang).
 ## Feather (line icons)
 
 The outlines of the phone, mail, chat, star, cross, plus, magnifier and arrow icons are from
-Feather, https://feathericons.com - Copyright (c) 2013-2017 Cole Bearden. MIT License:
+Feather, https://feathericons.com - Copyright (c) 2013-2023 Cole Bemis. MIT License:
 
 > Permission is hereby granted, free of charge, to any person obtaining a copy
 > of this software and associated documentation files (the "Software"), to deal

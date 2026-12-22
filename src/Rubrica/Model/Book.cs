@@ -6,6 +6,9 @@ namespace Rubrica.Model
 {
     enum SortBy { Name, Surname }
 
+    /// How large names and numbers are written, in the lists and on the card.
+    enum TextSize { Normal, Small, Large }
+
     sealed class Category
     {
         /// The six tab colours of the palette (the Tabs page offers them; an import
@@ -23,6 +26,13 @@ namespace Rubrica.Model
     {
         public string Name = "";                // what the cover's plate says under CONTACTS, if anything
         public string Cover = "#2450a0";
+
+        // How the binder looks and is written in. The names and numbers are the drawing code's (Ui/Skin):
+        // here they are only kept, whatever they are, so a look from a later version survives this one.
+        public string Skin = "leather";
+        public int Pen;
+        public TextSize TextSize = TextSize.Normal;
+
         public SortBy SortBy = SortBy.Name;
         public int NextId = 1;
 

@@ -38,7 +38,7 @@
     <Compile Include="..\src\Rubrica\Model\*.cs" Link="App\Model\%(Filename)%(Extension)" />
     <!-- The words, and state.xml for the language the operator picked in Rubrica. -->
     <Compile Include="..\src\Rubrica\Ui\Lang.cs;..\src\Rubrica\Core\AppState.cs" Link="App\%(Filename)%(Extension)" />
-    <Compile Include="..\src\Rubrica\Ui\AppFonts.cs;..\src\Rubrica\Ui\BinderView.cs;..\src\Rubrica\Ui\Controls.cs;..\src\Rubrica\Ui\Css.cs;..\src\Rubrica\Ui\GlyphText.cs;..\src\Rubrica\Ui\Icons.cs;..\src\Rubrica\Ui\PaperSlip.cs;..\src\Rubrica\Ui\Textures.cs"
+    <Compile Include="..\src\Rubrica\Ui\AppFonts.cs;..\src\Rubrica\Ui\BinderView.cs;..\src\Rubrica\Ui\Controls.cs;..\src\Rubrica\Ui\Css.cs;..\src\Rubrica\Ui\GlyphText.cs;..\src\Rubrica\Ui\Icons.cs;..\src\Rubrica\Ui\Motion.cs;..\src\Rubrica\Ui\PaperSlip.cs;..\src\Rubrica\Ui\Skin.cs;..\src\Rubrica\Ui\Textures.cs"
              Link="App\Ui\%(Filename)%(Extension)" />
     <Resource Include="..\src\Rubrica\Fonts\*.ttf" Link="Fonts\%(Filename)%(Extension)" />
   </ItemGroup>

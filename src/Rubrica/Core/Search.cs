@@ -25,6 +25,7 @@ namespace Rubrica.Core
             if (query.Length == 0) return true;
             int start, length;
             if (TryMatch(contact.Name + " " + contact.Surname, query, out start, out length)) return true;
+            if (TryMatch(contact.Surname + " " + contact.Name, query, out start, out length)) return true;   // as the pages write it when sorted by surname
             if (TryMatch(contact.Role, query, out start, out length)) return true;
             if (TryMatch(contact.Email, query, out start, out length)) return true;
 

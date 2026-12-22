@@ -43,8 +43,9 @@ namespace Rubrica.Core
         public readonly List<Category> Created = new List<Category>();
     }
 
-    /// CSV in and out. One format for both, so a round trip loses
-    /// nothing. Import also reads a plain "name surname number" list.
+    /// CSV in and out. One format for both, so what is exported can be read back: every contact with
+    /// all its fields (not the tabs' colours, nor empty tabs). Import also reads a plain "name
+    /// surname number" list.
     static class Csv
     {
         const char ExportSeparator = ';';   // what Excel expects where the decimal mark is a comma

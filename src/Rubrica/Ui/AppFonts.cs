@@ -30,9 +30,26 @@ namespace Rubrica.Ui
         /// Typewriter: labels, tabs, page numbers.
         public static readonly FontSpec Type;
 
-        /// A system font for the rare character the two above do not have (they cover
-        /// Western European text; a Cyrillic or Greek name would need this).
-        public static readonly GlyphTypeface Fallback;
+        // Windows' own fonts, for the characters the two above do not have: they cover Western
+        // European text. Each is opened the first time a character asks for it - most books never do.
+        static readonly string[] otherNames = { "Segoe UI", "Segoe UI Symbol", "Segoe UI Emoji", "Yu Gothic", "Microsoft YaHei", "Malgun Gothic", "Leelawadee UI" };
+        static readonly GlyphTypeface[] others = new GlyphTypeface[otherNames.Length];
+        static readonly bool[] opened = new bool[otherNames.Length];
+
+        /// The first of them that has the character, or null when none does. A Windows may lack any.
+        public static GlyphTypeface OtherWith(int character)
+        {
+            for (int i = 0; i < otherNames.Length; i++)
+            {
+                if (!opened[i])
+                {
+                    opened[i] = true;
+                    if (!new Typeface(otherNames[i]).TryGetGlyphTypeface(out others[i])) others[i] = null;
+                }
+                if (others[i] != null && others[i].CharacterToGlyphMap.ContainsKey(character)) return others[i];
+            }
+            return null;
+        }
 
         static AppFonts()
         {
@@ -42,9 +59,6 @@ namespace Rubrica.Ui
 
             Hand = Load("Patrick Hand SC");
             Type = Load("Special Elite");
-
-            if (!new Typeface("Segoe UI").TryGetGlyphTypeface(out Fallback))
-                Fallback = Hand.Face;
         }
 
         static FontSpec Load(string familyName)

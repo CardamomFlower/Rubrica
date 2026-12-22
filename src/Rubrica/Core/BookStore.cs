@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Threading;
@@ -53,7 +54,7 @@ namespace Rubrica.Core
         /// operator's language).
         public string FirstCategoryName = "CONTACTS";
 
-        bool startedWithoutBook;    // Load found no book at all...
+        bool startedWithoutBook;    // Load left no book.xml on disk: there was none, or it was set aside...
         bool wroteBook;             // ...and this session has not written one yet
 
         public BookStore(string folder)
@@ -88,6 +89,7 @@ namespace Rubrica.Core
                 if (first != null)
                 {
                     notice = new LoadNotice { FromUnfinishedSave = true };
+                    startedWithoutBook = !FinishSave();
                     return first;
                 }
                 startedWithoutBook = true;
@@ -110,12 +112,28 @@ namespace Rubrica.Core
             {
                 // A save got as far as book.tmp and no further (a power cut inside File.Replace).
                 notice.FromUnfinishedSave = true;
+                startedWithoutBook = !FinishSave();
                 return unfinished;
             }
+            startedWithoutBook = true;
             if (fromBak == null && File.Exists(BakPath))
                 notice.BackupSetAsideAs = SetAside(BakPath, "-bak");   // else the second save would replace it
             notice.FromBackup = fromBak != null;
             return fromBak ?? Repaired(new Book());
+        }
+
+        /// The step the interrupted save did not get to. Left where it is, the recovered book would be
+        /// the first thing the next save writes over, with no other copy of it on the disk.
+        bool FinishSave()
+        {
+            try
+            {
+                File.Move(TmpPath, BookPath);
+                return true;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return false;
         }
 
         /// book-damaged-20260918-104200[-bak][-2].xml, next to the book.
@@ -186,6 +204,9 @@ namespace Rubrica.Core
                 Cover = Text(root, Xml.Cover, "#2450a0"),
                 SortBy = Text(root, Xml.SortBy) == "surname" ? SortBy.Surname : SortBy.Name,
                 NextId = Int(root, Xml.NextId, 1),
+                Skin = Text(root, Xml.Skin, "leather"),
+                Pen = Int(root, Xml.Pen, 0),
+                TextSize = Text(root, Xml.TextSize) == "small" ? TextSize.Small : Text(root, Xml.TextSize) == "large" ? TextSize.Large : TextSize.Normal,
             };
 
             foreach (XElement e in root.Elements(Xml.Category))
@@ -213,7 +234,9 @@ namespace Rubrica.Core
         }
 
         /// Whatever the file said, the rest of the program may rely on these: at least one
-        /// category, every contact in an existing one, every id positive and below NextId.
+        /// category, every contact in an existing one, every id positive and below NextId, no two
+        /// contacts and no two categories with the same one (a line copied by hand in the file, id
+        /// included). Contacts stay with the first category that has theirs.
         Book Repaired(Book book)
         {
             if (book.Categories.Count == 0)
@@ -229,12 +252,14 @@ namespace Rubrica.Core
             foreach (Contact c in book.Contacts) highest = Math.Max(highest, c.Id);
             book.NextId = Math.Max(book.NextId, highest + 1);
 
+            var seen = new HashSet<int>();
             foreach (Category c in book.Categories)
-                if (c.Id <= 0) c.Id = book.NewId();
+                if (c.Id <= 0 || !seen.Add(c.Id)) c.Id = book.NewId();
 
+            seen.Clear();
             foreach (Contact c in book.Contacts)
             {
-                if (c.Id <= 0) c.Id = book.NewId();
+                if (c.Id <= 0 || !seen.Add(c.Id)) c.Id = book.NewId();
                 if (book.CategoryOf(c) == null) c.CategoryId = book.Categories[0].Id;
             }
             return book;
@@ -255,9 +280,10 @@ namespace Rubrica.Core
         /// crash or a power cut leaves either the old book or the new one, never half of each.
         public void Save(Book book)
         {
-            // No book at start, and now there is one that this session did not write: the folder
+            // No book.xml at start, and now there is one that this session did not write: the folder
             // was out of reach a moment ago (a redirected profile, a network hiccup) and the real
-            // book has come back. Replacing it would rotate it out in two saves.
+            // book has come back, or somebody repaired a damaged one and put it back. Replacing it
+            // would rotate it out in two saves.
             if (startedWithoutBook && !wroteBook && File.Exists(BookPath))
                 throw new InvalidOperationException("A book that was not there when Rubrica started has appeared in its folder. Nothing was overwritten: close Rubrica and start it again.");
 
@@ -320,6 +346,9 @@ namespace Rubrica.Core
                 new XAttribute(Xml.SchemaVersion, Constants.SchemaVersion),
                 new XAttribute(Xml.Name, Clean.Text(book.Name)),
                 new XAttribute(Xml.Cover, book.Cover),
+                new XAttribute(Xml.Skin, Clean.Text(book.Skin)),
+                new XAttribute(Xml.Pen, book.Pen),
+                new XAttribute(Xml.TextSize, book.TextSize == TextSize.Small ? "small" : book.TextSize == TextSize.Large ? "large" : "normal"),
                 new XAttribute(Xml.SortBy, book.SortBy == SortBy.Surname ? "surname" : "name"),
                 new XAttribute(Xml.NextId, book.NextId));
 
@@ -355,7 +384,7 @@ namespace Rubrica.Core
         static class Xml
         {
             public const string Book = "Book", SchemaVersion = "schemaVersion", Cover = "cover",
-                SortBy = "sortBy", NextId = "nextId";
+                SortBy = "sortBy", NextId = "nextId", Skin = "skin", Pen = "pen", TextSize = "textSize";
             public const string Category = "Category", Colour = "colour";
             public const string Contact = "Contact", CategoryRef = "category", Surname = "surname",
                 Role = "role", Email = "email", Teams = "teams", Favorite = "favorite";

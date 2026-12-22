@@ -25,7 +25,8 @@ namespace Rubrica.Ui
         readonly string text;
         readonly double size, letterSpacing, baseline, lineHeight;
         readonly List<Run> runs = new List<Run>();
-        double width;
+        List<Run> whole;            // all of a text that was cut short, to run under the mouse; null = it fits
+        double width, wholeWidth;
         Brush brush;
 
         /// Optional CSS text-shadow: the same glyphs painted first, moved by ShadowOffset.
@@ -52,8 +53,64 @@ namespace Rubrica.Ui
             baseline = ascent + Math.Floor((this.lineHeight - (ascent + descent)) / 2);
 
             Layout(text);
-            if (width > maxWidth) Cut(maxWidth);
+            if (width > maxWidth)
+            {
+                whole = new List<Run>(runs);
+                wholeWidth = width;
+                Cut(maxWidth);
+                IsHitTestVisible = true;    // the mouse has something to find here; a click still goes on to what is under it
+                Follow(this);
+            }
         }
+
+        // ---- a text that does not fit -----------------------------------------------------------
+
+        /// How far the text has run to the left, in pixels. WPF: a "dependency property" is one that
+        /// an animation can drive; AffectsRender draws the text again whenever it changes.
+        static readonly DependencyProperty ScrolledProperty =
+            DependencyProperty.Register("Scrolled", typeof(double), typeof(GlyphText), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        const double ScrollSpeed = 70;      // pixels a second: slow enough to read
+        const double ScrollDelay = 0.3;     // so that a mouse just passing by moves nothing
+
+        FrameworkElement hoverArea;
+
+        public bool IsCut { get { return whole != null; } }
+
+        /// The text runs when the mouse is anywhere on that element - the row or the tab it is
+        /// written on - and not only on the letters.
+        public void ScrollsWith(FrameworkElement area)
+        {
+            if (whole != null) Follow(area);
+        }
+
+        void Follow(FrameworkElement area)
+        {
+            if (hoverArea != null)
+            {
+                hoverArea.MouseEnter -= RunToEnd;
+                hoverArea.MouseLeave -= Rest;
+            }
+            hoverArea = area;
+            area.MouseEnter += RunToEnd;
+            area.MouseLeave += Rest;
+        }
+
+        /// Under the mouse the text runs until its end is in sight, and stays there to be read.
+        void RunToEnd(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            double hidden = wholeWidth - width;
+            Motion.Go(this, ScrolledProperty, hidden, hidden / ScrollSpeed, ScrollDelay);
+        }
+
+        void Rest(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            Motion.Stop(this, ScrolledProperty, 0);
+        }
+
+        /// How far it has run, and how far it can (for the tests).
+        internal double Scrolled { get { return (double)GetValue(ScrolledProperty); } }
+        internal double Hidden { get { return whole == null ? 0 : wholeWidth - width; } }
 
         /// Keeps as many characters as fit with "..." after them. The search starts from a guess
         /// (widths are roughly proportional) and walks to the exact edge from there, instead of
@@ -72,8 +129,11 @@ namespace Rubrica.Ui
             Layout(Shortened(keep));
         }
 
+        const char VariationMark = (char)0xFE0F;   // follows some emoji, and is nothing to see
+
         string Shortened(int keep)
         {
+            if (keep > 1 && char.IsHighSurrogate(text[keep - 1])) keep--;   // not half an emoji
             return text.Substring(0, keep).TrimEnd() + "...";
         }
 
@@ -133,37 +193,42 @@ namespace Rubrica.Ui
             {
                 int fits = 1;
                 while (fits + 1 < word.Length && new GlyphText(word.Substring(0, fits + 1), font, size, color, letterSpacing).TextWidth <= maxWidth) fits++;
+                if (char.IsHighSurrogate(word[fits - 1])) fits += fits > 1 ? -1 : 1;   // never half an emoji
+                if (fits >= word.Length) break;
                 yield return word.Substring(0, fits);
                 word = word.Substring(fits);
             }
             yield return word;
         }
 
-        /// Turns the characters into glyphs. A character the design font lacks is taken
-        /// from the system font instead of being drawn as an empty box.
+        /// Turns the characters into glyphs, one for each. A character the design font lacks is
+        /// taken from one of Windows' own, and one that nobody has is written "?": a name must
+        /// never look empty.
         void Layout(string text)
         {
-            runs.Clear();
+            runs.Clear();   // (whole, when there is one, has its own list)
             width = 0;
-            foreach (char c in text)
+            for (int i = 0; i < text.Length; i++)
             {
+                // An emoji is two chars: the first draws it, the second - like the invisible mark
+                // that may follow - takes no room.
+                bool silent = text[i] == VariationMark || char.IsLowSurrogate(text[i]) && i > 0 && char.IsHighSurrogate(text[i - 1]);
+                bool pair = char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]);
+                int character = silent ? ' ' : pair ? char.ConvertToUtf32(text[i], text[i + 1]) : text[i];
+
                 GlyphTypeface face = font.Face;
                 ushort glyph;
-                if (!face.CharacterToGlyphMap.TryGetValue(c, out glyph))
+                if (!face.CharacterToGlyphMap.TryGetValue(character, out glyph))
                 {
-                    face = AppFonts.Fallback;
-                    if (!face.CharacterToGlyphMap.TryGetValue(c, out glyph))
-                    {
-                        face = font.Face;
-                        glyph = 0;   // the font's own "missing" box
-                    }
+                    face = AppFonts.OtherWith(character) ?? font.Face;
+                    if (!face.CharacterToGlyphMap.TryGetValue(character, out glyph)) glyph = face.CharacterToGlyphMap['?'];
                 }
 
                 if (runs.Count == 0 || runs[runs.Count - 1].Face != face)
                     runs.Add(new Run { Face = face });
                 Run run = runs[runs.Count - 1];
 
-                double advance = face.AdvanceWidths[glyph] * size + letterSpacing;
+                double advance = silent ? 0 : face.AdvanceWidths[glyph] * size + letterSpacing;
                 run.Glyphs.Add(glyph);
                 run.Advances.Add(advance);
                 run.Width += advance;
@@ -180,7 +245,28 @@ namespace Rubrica.Ui
         // WPF drawing: the equivalent of JUCE's paint().
         protected override void OnRender(DrawingContext dc)
         {
-            if (markLength > 0) dc.DrawRectangle(Marker, null, MarkedArea());
+            if (whole == null)
+            {
+                Draw(dc, runs);
+                return;
+            }
+            dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, width, lineHeight));   // for the mouse to find: letters alone have holes
+            double scrolled = Scrolled;
+            if (scrolled <= 0)
+            {
+                Draw(dc, runs);
+                return;
+            }
+            dc.PushClip(new RectangleGeometry(new Rect(0, -size, width, lineHeight + 2 * size)));
+            dc.PushTransform(new TranslateTransform(-scrolled, 0));
+            Draw(dc, whole);
+            dc.Pop();
+            dc.Pop();
+        }
+
+        void Draw(DrawingContext dc, List<Run> runs)
+        {
+            if (markLength > 0) dc.DrawRectangle(Css.Fill(Skin.Current.Marker), null, MarkedArea(runs));
 
             double x = 0;
             foreach (Run run in runs)
@@ -192,11 +278,9 @@ namespace Rubrica.Ui
             }
         }
 
-        static readonly Brush Marker = Css.Fill(Css.Rgba(250, 220, 80, 0.75));
-
         /// The marker covers the marked glyphs, as tall as the font's own line (ascent plus
         /// descent), whatever the line height around it - which is how a browser paints <mark>.
-        Rect MarkedArea()
+        Rect MarkedArea(List<Run> runs)
         {
             double left = 0, right = 0;
             int i = 0;
